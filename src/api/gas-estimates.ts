@@ -389,6 +389,8 @@ export async function readScheduleFile(
 export { ESTIMATE_FORMAT_LABEL, PARSE_STATUS_LABEL } from "@/domain/gas-ops/estimate-labels";
 export type { TotalKey } from "@/domain/gas-ops/estimate-labels";
 export { canConfirmVersion, correctionOf } from "@/domain/gas-ops/work-cost";
+/** Стоимость версии по правилу целыми рублями (кандидат до подтверждения) */
+export { workCostRub as workCostOfVersion } from "@/domain/gas-ops/work-cost";
 export type { CorrectionTarget, EstimateCorrection } from "@/domain/gas-ops/work-cost";
 export {
   RULE_STATUS_LABEL,

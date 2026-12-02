@@ -158,6 +158,13 @@ function LoginPage() {
               </label>
             )}
 
+            {stage === "code" && !shown && (
+              <p className="text-meta text-text-2" data-testid="login-code-hint">
+                Код отправлен в бот MAX, если ваш MAX подключён к системе. Не пришёл за минуту:
+                попросите у администратора ссылку для входа.
+              </p>
+            )}
+
             {shown && (
               <p className="text-meta rounded-[var(--r-sm)] border border-line bg-warn-bg p-3 text-text">
                 Отправка сообщений ещё не подключена: код показан здесь и записан в журнал сервера.

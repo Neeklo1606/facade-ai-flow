@@ -46,7 +46,7 @@ export const requestCodeFn = createServerFn({ method: "POST" })
     if (!employee) return { ok: true as const, shown: null };
     const created = await createCode(phone);
     if ("refusal" in created) return { ok: false as const, reason: created.refusal };
-    const sent = await channel.sendCode(phone, created.code);
+    const sent = await channel.sendCode(phone, created.code, employee.id);
     // Заглушка возвращает код: экран покажет его и скажет, что SMS не подключены
     return { ok: true as const, shown: channel.kind === "log" ? sent.shown : null };
   });
@@ -129,7 +129,11 @@ export const inviteEmployeeFn = createServerFn({ method: "POST" })
      * путь внутрь без канала, и передать его из рук в руки лучше, чем не пустить человека.
      * Настоящая отправка ссылку на экране не показывает.
      */
-    return { ok: true as const, url: !channel || channel.kind === "log" ? url : null };
+    // MAX ссылки не доставляет: её, как и без канала, передаёт руководитель
+    return {
+      ok: true as const,
+      url: !channel || channel.kind === "log" || channel.kind === "max" ? url : null,
+    };
   });
 
 /** Выключить доступ: сотрудник помечается неактивным, его сессии гаснут */
