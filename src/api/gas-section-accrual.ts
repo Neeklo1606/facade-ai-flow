@@ -90,6 +90,15 @@ export function useSectionAssignments(objectId: string | null): SectionAssignmen
 }
 
 /** Разделы, которые бригадир может выбрать на день и объекте: без сумм */
+/** Назначения разделов бригаде: бот спрашивает раздел, если их на объекте несколько */
+export function useBrigadeAssignments(brigadeId: string | null): SectionAssignment[] {
+  const s = useGasSnapshot();
+  return useMemo(
+    () => (s?.sectionAssignments ?? []).filter((a) => a.brigadeId === brigadeId),
+    [s, brigadeId],
+  );
+}
+
 export function useBrigadeSections(
   brigadeId: string | null,
   day: string,

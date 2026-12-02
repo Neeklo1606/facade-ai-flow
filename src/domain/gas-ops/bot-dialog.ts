@@ -17,6 +17,7 @@ import { parseTimeMessage, type ParsedTime } from "./parse-time-message";
 import { parseTimeInput, spanLabel, TIME_INPUT_TEXT } from "./time-input";
 import { busyLine, endSlots, intervalLabel, startSlots } from "./time-slots";
 import { busyIntervals, type BusyInterval } from "./view";
+import { assignedSections, type SectionAssignment } from "./section-accrual";
 
 export const BOT_BREAKS = [0, 30, 45, 60, 90] as const;
 export const BOT_RANGES = [
@@ -48,6 +49,11 @@ export interface BotContext {
   crewSize: number | null;
   /** Ключ отправки новой записи: повторная доставка не создаёт вторую запись */
   newKey: () => string;
+  /**
+   * Назначения разделов сметы бригаде (ADR-078). На объекте несколько разделов на день —
+   * бот спрашивает раздел кнопками, один подставляется сам (обратная связь 03.12)
+   */
+  sectionAssignments?: readonly SectionAssignment[];
 }
 
 export interface BotDraft {
@@ -58,6 +64,8 @@ export interface BotDraft {
   breakMinutes: number | null;
   /** null — вся бригада по составу на дату (правило порта) */
   headcount: number | null;
+  /** Раздел сметы; null — один раздел или разделов нет: порт подставит сам */
+  sectionKey: string | null;
   editId: string | null;
   editNumber: string | null;
   editStatus: TimeEntry["status"] | null;
@@ -70,6 +78,8 @@ export type BotStage =
   | { kind: "search" }
   | { kind: "found"; query: string; ids: string[] }
   | { kind: "day" }
+  /** Раздел сметы: бригаде на объекте их назначено несколько */
+  | { kind: "section" }
   | { kind: "time" }
   | { kind: "typed"; field: "range" | "end" }
   | { kind: "end" }
@@ -117,6 +127,8 @@ export type BotEffect =
       end: string;
       breakMinutes: number;
       headcount: number | null;
+      /** Выбранный раздел сметы; нет — порт подставит единственный сам */
+      sectionKey?: string;
       clientKey: string;
     }
   | {
@@ -152,7 +164,7 @@ export interface BotKey {
   align?: "start";
   tour?: string;
   /** Что выбирает кнопка: для подсветки рекомендуемого в показе */
-  pick?: { kind: "object" | "start" | "end" | "break"; value: string | number };
+  pick?: { kind: "object" | "section" | "start" | "end" | "break"; value: string | number };
 }
 
 export interface BotReply {
@@ -180,6 +192,7 @@ function blankDraft(ctx: BotContext): BotDraft {
     end: null,
     breakMinutes: null,
     headcount: null,
+    sectionKey: null,
     editId: null,
     editNumber: null,
     editStatus: null,
@@ -202,6 +215,25 @@ export function editableInBot(entry: TimeEntry): boolean {
 
 function objectOf(ctx: BotContext, id: string | null): BotObject | null {
   return ctx.dayObjects.find((o) => o.id === id) ?? ctx.allowed.find((o) => o.id === id) ?? null;
+}
+
+/** Разделы бригады на объекте и день: без повторов, в порядке назначений */
+export function sectionsOf(
+  ctx: BotContext,
+  draft: Pick<BotDraft, "objectId" | "day">,
+): { key: string; title: string }[] {
+  if (!draft.objectId || !draft.day) return [];
+  const seen = new Set<string>();
+  return assignedSections(ctx.sectionAssignments ?? [], ctx.brigadeId, draft.day, draft.objectId)
+    .filter((a) => (seen.has(a.sectionKey) ? false : (seen.add(a.sectionKey), true)))
+    .map((a) => ({ key: a.sectionKey, title: a.title }));
+}
+
+/** Раздел ещё нужно выбрать: их несколько, а выбранный не из них */
+function needsSection(ctx: BotContext, draft: BotDraft): boolean {
+  if (draft.editId) return false;
+  const list = sectionsOf(ctx, draft);
+  return list.length > 1 && !list.some((s) => s.key === draft.sectionKey);
 }
 
 export function busyOf(ctx: BotContext, draft: BotDraft): BusyInterval[] {
@@ -240,6 +272,7 @@ function clarifyEntries(ctx: BotContext): TimeEntry[] {
 function next(ctx: BotContext, draft: BotDraft): BotStage {
   if (!draft.objectId) return { kind: "object" };
   if (!draft.day) return { kind: "day" };
+  if (needsSection(ctx, draft)) return { kind: "section" };
   if (draft.start === null) return { kind: "time" };
   if (draft.end === null) return { kind: "end" };
   if (draft.breakMinutes === null) return { kind: "break" };
@@ -307,6 +340,7 @@ function applyPhrase(state: BotState, text: string, ctx: BotContext, mine: strin
   const draft: BotDraft = {
     ...base,
     objectId: parsed.objectId ?? base.objectId,
+    sectionKey: parsed.objectId && parsed.objectId !== base.objectId ? null : base.sectionKey,
     day: parsed.day ?? base.day ?? (parsed.objectId || parsed.start !== null ? ctx.today : null),
     start: parsed.start ?? base.start,
     end: parsed.start !== null ? parsed.end : base.end,
@@ -401,6 +435,7 @@ function editStep(state: BotState, entry: TimeEntry, mine: string): BotStep {
     end: entry.endMinutes,
     breakMinutes: entry.breakMinutes,
     headcount: entry.headcount ?? null,
+    sectionKey: entry.sectionKey ?? null,
     editId: entry.id,
     editNumber: entry.number,
     editStatus: entry.status,
@@ -413,10 +448,11 @@ function editStep(state: BotState, entry: TimeEntry, mine: string): BotStep {
   };
 }
 
-function sendStep(state: BotState): BotStep {
+function sendStep(state: BotState, ctx: BotContext): BotStep {
   const d = state.draft;
   if (!d.objectId || !d.day || d.start === null || d.end === null || d.breakMinutes === null)
     return go(state, { kind: "time" }, "Отправить");
+  if (needsSection(ctx, d)) return go(state, { kind: "section" }, "Отправить");
   const effect: BotEffect = d.editId
     ? {
         kind: "update",
@@ -434,6 +470,9 @@ function sendStep(state: BotState): BotStep {
         end: formatClock(d.end),
         breakMinutes: d.breakMinutes,
         headcount: d.headcount,
+        ...(d.sectionKey && sectionsOf(ctx, d).some((s) => s.key === d.sectionKey)
+          ? { sectionKey: d.sectionKey }
+          : {}),
         clientKey: d.clientKey,
       };
   return {
@@ -483,6 +522,13 @@ export function botStep(state: BotState, event: BotEvent, ctx: BotContext): BotS
   if (event.type !== "key") return { state, mine: null, notes: [], effect: null };
 
   const key = event.key;
+  // Ключ раздела может содержать двоеточие: берём всё после «sec:»
+  if (key.startsWith("sec:")) {
+    const picked = sectionsOf(ctx, draft).find((s) => s.key === key.slice(4));
+    if (!picked) return go(state, { kind: "section" }, "Раздел");
+    const patch = { sectionKey: picked.key };
+    return go(state, next(ctx, { ...draft, ...patch }), picked.title, patch);
+  }
   const [kind, value = ""] = key.split(":");
   switch (kind) {
     case "enter":
@@ -514,7 +560,7 @@ export function botStep(state: BotState, event: BotEvent, ctx: BotContext): BotS
     case "obj": {
       const object = objectOf(ctx, value);
       if (!object) return go(state, { kind: "object" }, "Другой объект");
-      const patch = { objectId: object.id };
+      const patch = { objectId: object.id, sectionKey: null };
       return go(state, next(ctx, { ...draft, ...patch }), object.label, patch);
     }
     case "day": {
@@ -567,7 +613,9 @@ export function botStep(state: BotState, event: BotEvent, ctx: BotContext): BotS
       return go(state, { kind: "summary" }, `${headcount} чел.`, { headcount });
     }
     case "send":
-      return sendStep(state);
+      return sendStep(state, ctx);
+    case "section":
+      return go(state, { kind: "section" }, "Выбрать раздел");
     case "change":
       return {
         state: { ...state, stage: { kind: "time" }, previous: draft, error: null },
@@ -587,7 +635,7 @@ export function botStep(state: BotState, event: BotEvent, ctx: BotContext): BotS
     case "retime":
       return go(state, { kind: "time" }, "Изменить время");
     case "other":
-      return go(state, { kind: "object" }, "Другой объект", { objectId: null });
+      return go(state, { kind: "object" }, "Другой объект", { objectId: null, sectionKey: null });
     default:
       return { state, mine: null, notes: [], effect: null };
   }
@@ -598,6 +646,13 @@ export function botStep(state: BotState, event: BotEvent, ctx: BotContext): BotS
 function crewText(ctx: BotContext, draft: BotDraft): string {
   if (draft.headcount !== null) return `${draft.headcount} чел.`;
   return ctx.crewSize ? `${ctx.crewSize} чел. (вся бригада)` : "состав не задан";
+}
+
+/** Строка «Раздел» сводки: выбранный или единственный назначенный */
+function sectionRow(ctx: BotContext, d: BotDraft): [string, string][] {
+  const list = sectionsOf(ctx, d);
+  const picked = list.find((s) => s.key === d.sectionKey) ?? (list.length === 1 ? list[0] : null);
+  return picked ? [["Раздел", picked.title]] : [];
 }
 
 export interface SummaryView {
@@ -629,6 +684,7 @@ export function summaryOf(state: BotState, ctx: BotContext): SummaryView {
   return {
     rows: [
       ["Объект", object?.label ?? "–"],
+      ...sectionRow(ctx, d),
       ["День", d.day ? `${d.day === ctx.today ? "Сегодня" : "Вчера"}, ${shortDay(d.day)}` : "–"],
       ["Время", d.start !== null && d.end !== null ? intervalLabel(d.start, d.end) : "–"],
       ["Перерыв", `${d.breakMinutes ?? 0} мин`],
@@ -750,6 +806,25 @@ export function botReply(state: BotState, ctx: BotContext): BotReply {
           },
         ],
       });
+    case "section": {
+      const list = sectionsOf(ctx, draft);
+      return reply({
+        text: "Какой раздел сметы делали?",
+        hint: "На этом объекте бригаде назначено несколько разделов. Время пойдёт в выбранный.",
+        groups: [
+          {
+            keys: list.map((s) => ({
+              id: `sec:${s.key}`,
+              label: s.title,
+              align: "start" as const,
+              previous: previous?.sectionKey === s.key,
+              pick: { kind: "section" as const, value: s.key },
+            })),
+          },
+          { keys: [{ id: "other", label: "Другой объект" }] },
+        ],
+      });
+    }
     case "time": {
       const check = draftCheck(ctx, { ...draft, start: null, end: null });
       const repeat = check?.repeatVisits.length
@@ -919,7 +994,16 @@ export function botReply(state: BotState, ctx: BotContext): BotReply {
         groups: [
           {
             keys: [
-              { id: "retime", label: "Изменить", tone: "primary" },
+              ...(sectionsOf(ctx, draft).length > 1 && !draft.editId
+                ? [{ id: "section", label: "Выбрать раздел", tone: "primary" as const }]
+                : []),
+              {
+                id: "retime",
+                label: "Изменить время",
+                ...(sectionsOf(ctx, draft).length > 1 && !draft.editId
+                  ? {}
+                  : { tone: "primary" as const }),
+              },
               { id: "other", label: "Другой объект" },
             ],
           },

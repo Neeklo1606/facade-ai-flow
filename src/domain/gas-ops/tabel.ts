@@ -428,3 +428,53 @@ export function versionChecksum(entries: readonly TimeEntry[]): string {
   }
   return hash.toString(16).padStart(16, "0");
 }
+
+/* ---------------------------------------------------------------- Ждём время */
+
+/**
+ * Назначено, а записей нет (обратная связь 03.12): смету загрузили, бригаду на раздел
+ * назначили, а строк в табеле нет — их дают только записи времени. Такие пары «бригада и
+ * объект» табель показывает отдельным списком, чтобы было видно, чего ждём и от кого
+ */
+export interface AwaitingTime {
+  brigadeId: string;
+  objectId: string;
+  /** Названия назначенных разделов сметы; пусто — ожидание по графику */
+  sections: string[];
+}
+
+export function awaitingTime(input: {
+  days: readonly string[];
+  entries: readonly Pick<TimeEntry, "brigadeId" | "objectId" | "day" | "status">[];
+  sectionAssignments?: readonly {
+    brigadeId: string;
+    objectId: string;
+    title: string;
+    from: string;
+    to: string | null;
+  }[];
+  expected: readonly { brigadeId: string; day: string; objectId: string }[];
+}): AwaitingTime[] {
+  const first = input.days[0];
+  const last = input.days[input.days.length - 1];
+  if (!first || !last) return [];
+  const week = new Set(input.days);
+  const has = new Set(
+    input.entries
+      .filter((e) => week.has(e.day) && e.status !== "rejected")
+      .map((e) => `${e.brigadeId}|${e.objectId}`),
+  );
+  const list = new Map<string, AwaitingTime>();
+  const add = (brigadeId: string, objectId: string, section: string | null) => {
+    const key = `${brigadeId}|${objectId}`;
+    if (has.has(key)) return;
+    const item = list.get(key) ?? { brigadeId, objectId, sections: [] };
+    if (section && !item.sections.includes(section)) item.sections.push(section);
+    list.set(key, item);
+  };
+  for (const a of input.sectionAssignments ?? [])
+    if (a.from <= last && (a.to === null || a.to >= first)) add(a.brigadeId, a.objectId, a.title);
+  for (const x of input.expected) if (week.has(x.day)) add(x.brigadeId, x.objectId, null);
+  // Сначала назначенные разделы: их только что настроили руками
+  return [...list.values()].sort((a, b) => b.sections.length - a.sections.length);
+}

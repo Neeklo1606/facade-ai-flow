@@ -373,7 +373,9 @@ export function allowedObjects(data: GasData): WorkObject[] {
 /** Объекты бригады «на сегодня»: первые кнопки бота. Порядок как в назначении */
 export function dayObjects(
   data: Pick<GasData, "assignments" | "objects"> &
-    Partial<Pick<GasData, "schedule" | "brigadeAvailability" | "brigades" | "week">>,
+    Partial<
+      Pick<GasData, "schedule" | "brigadeAvailability" | "brigades" | "week" | "sectionAssignments">
+    >,
   brigadeId: string,
   day: string,
 ): WorkObject[] {
@@ -390,7 +392,13 @@ export function dayObjects(
     data.schedule && brigade
       ? scheduleObjectIds(data.schedule.rows, brigade, day, data.objects)
       : (data.assignments.find((a) => a.brigadeId === brigadeId && a.day === day)?.objectIds ?? []);
-  return ids.map((id) => data.objects.find((o) => o.id === id)).filter((o): o is WorkObject => !!o);
+  // Объекты, где бригаде на день назначен раздел сметы (ADR-078): тоже первые кнопки бота
+  const sectionIds = (data.sectionAssignments ?? [])
+    .filter((a) => a.brigadeId === brigadeId && a.from <= day && (a.to === null || day <= a.to))
+    .map((a) => a.objectId);
+  return [...new Set([...ids, ...sectionIds])]
+    .map((id) => data.objects.find((o) => o.id === id))
+    .filter((o): o is WorkObject => !!o);
 }
 
 /** Внесённые интервалы бригады за день: подсказка над временем, не запрет (ADR-061, 9) */

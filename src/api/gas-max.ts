@@ -271,6 +271,7 @@ async function perform(
         breakMinutes: effect.breakMinutes,
         submit: true,
         ...(effect.headcount !== null ? { headcount: effect.headcount } : {}),
+        ...(effect.sectionKey ? { sectionKey: effect.sectionKey } : {}),
         clientKey: effect.clientKey,
         channel: "bot",
       },

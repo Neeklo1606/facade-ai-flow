@@ -35,6 +35,7 @@ import {
 } from "@/api/gas-ops";
 import { newClientKey } from "@/lib/gas-ops/field-queue";
 import { useBrigadeInbox } from "@/api/gas-assistant";
+import { useBrigadeAssignments } from "@/api/gas-section-accrual";
 import { GAS_SHOW_HINT, recordShow, useShowActive } from "@/lib/gas-ops/show";
 import { useForcedState } from "@/lib/screen-state";
 import { cn } from "@/lib/utils";
@@ -82,6 +83,7 @@ export function BotChat({
   const dayObjects = useGasDayObjects(brigadeId, week.today).slice(0, DAY_OBJECTS_MAX);
   const views = useGasEntries({ brigadeId });
   const field = useGasField(brigadeId);
+  const sectionAssignments = useBrigadeAssignments(brigadeId);
   // Сборка проверки макетов: ?state=error показывает сбой записи голоса (ADR-045, 4.17)
   const forced = useForcedState();
 
@@ -96,6 +98,7 @@ export function BotChat({
       entries: views.map((v) => v.entry),
       crewSize: field.crew.length || null,
       newKey: () => newClientKey().replace(/^field-/, "bot-"),
+      sectionAssignments,
     }),
     [
       speakerName,
@@ -106,6 +109,7 @@ export function BotChat({
       allowed,
       views,
       field.crew.length,
+      sectionAssignments,
     ],
   );
   // Ответ порта приходит позже: машина получает свежие записи, а не снимок на момент нажатия
@@ -186,6 +190,7 @@ export function BotChat({
         breakMinutes: effect.breakMinutes,
         submit: true,
         ...(effect.headcount !== null ? { headcount: effect.headcount } : {}),
+        ...(effect.sectionKey ? { sectionKey: effect.sectionKey } : {}),
         clientKey: effect.clientKey,
         channel: "bot",
       });

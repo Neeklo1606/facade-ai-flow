@@ -35,6 +35,7 @@ import {
 } from "@/components/gas-ops/filters/FilterChip";
 import { ExportMenu } from "@/components/gas-ops/tabel/ExportMenu";
 import { EstimatesButton, tabelObjectIds } from "@/components/gas-ops/tabel/EstimatesPanel";
+import { AwaitingTime } from "@/components/gas-ops/tabel/AwaitingTime";
 import { EmptyBlock } from "@/components/ui/kit/states";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -61,6 +62,7 @@ import {
   useGasActor,
   useGasDirectory,
   useGasTabel,
+  useGasAwaitingTime,
   useGasWeekView,
   useWeekExport,
   visibleTabelRows,
@@ -147,6 +149,7 @@ function TabelPage() {
   const { highlight = null, q } = Route.useSearch();
   const actor = useGasActor();
   const tabel = useGasTabel();
+  const awaiting = useGasAwaitingTime();
   const directory = useGasDirectory();
   const exportWeek = useWeekExport();
   const weekView = useGasWeekView();
@@ -831,6 +834,11 @@ function TabelPage() {
     </AdaptiveSheet>
   );
 
+  /* «Ждём время» (обратная связь 03.12): назначено, а записей за неделю нет */
+  const awaitingBlock =
+    fullscreen || clientContour || awaiting.length === 0 ? null : <AwaitingTime items={awaiting} />;
+  const emptyGrid = (tabel.rows.find((r) => r.kind === "total")?.total.entryIds.length ?? 0) === 0;
+
   const legend = (
     <ul
       aria-label="Легенда"
@@ -950,9 +958,12 @@ function TabelPage() {
     >
       {phone ? phoneToolbar : toolbar}
       {phone ? phoneSettings : null}
+      {/* Над сеткой только панель (ADR-081); пустой табель — сначала чего ждём */}
+      {awaitingBlock && emptyGrid ? awaitingBlock : null}
       <div ref={gridBox} className="min-w-0">
         {body}
       </div>
+      {awaitingBlock && !emptyGrid ? awaitingBlock : null}
       {legend}
       <p className="text-meta text-text-3">
         {tabel.rows.find((r) => r.kind === "total")?.total.entryIds.length ?? 0}{" "}
