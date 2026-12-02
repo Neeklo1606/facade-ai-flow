@@ -66,6 +66,38 @@ export function telegramLeadSink(token: string, chatId: string, fetcher: Fetch =
   };
 }
 
+/**
+ * Заявка в MAX владельцу (02.12.2026): тот же бот, что у учёта времени, сообщение на
+ * `LEADS_MAX_USER_ID`. Канал российский: заявка не уходит за рубеж (задача GAIKA-LG-05).
+ * Токен только в заголовке, адрес API как у бота (`MAX_API_URL`, по умолчанию platform-api)
+ */
+export function maxLeadSink(
+  token: string,
+  userId: string,
+  api = "https://platform-api.max.ru",
+  fetcher: Fetch = fetch,
+): LeadSink {
+  return {
+    kind: "max",
+    send: async (lead) => {
+      try {
+        const response = await fetcher(
+          `${api.replace(/\/+$/, "")}/messages?user_id=${encodeURIComponent(userId)}`,
+          {
+            method: "POST",
+            headers: { Authorization: token, "content-type": "application/json" },
+            body: JSON.stringify({ text: leadTelegramText(lead) }),
+            signal: AbortSignal.timeout(LEAD_TIMEOUT_MS),
+          },
+        );
+        return response.ok ? { ok: true } : { ok: false, reason: "failed" };
+      } catch {
+        return { ok: false, reason: "failed" };
+      }
+    },
+  };
+}
+
 export function webhookLeadSink(url: string, fetcher: Fetch = fetch): LeadSink {
   return { kind: "webhook", send: (lead) => post(fetcher, url, lead) };
 }
@@ -77,6 +109,11 @@ export const noneLeadSink: LeadSink = {
 
 /** Выбор по окружению: Telegram, если есть токен и чат, иначе вебхук, иначе ничего */
 export function leadSinkFromEnv(read: (name: string) => string | undefined): LeadSink {
+  const maxToken = read("MAX_BOT_TOKEN");
+  const maxUser = read("LEADS_MAX_USER_ID");
+  if (maxToken && maxUser) {
+    return maxLeadSink(maxToken, maxUser, read("MAX_API_URL") || undefined);
+  }
   const token = read("LEADS_TELEGRAM_BOT_TOKEN");
   const chat = read("LEADS_TELEGRAM_CHAT_ID");
   if (token && chat) return telegramLeadSink(token, chat);

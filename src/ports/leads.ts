@@ -43,7 +43,7 @@ export const leadInput = z
 export type LeadInput = z.input<typeof leadInput>;
 export type Lead = Omit<z.output<typeof leadInput>, "website" | "consent"> & { at: string };
 
-export type LeadSinkKind = "telegram" | "webhook" | "none";
+export type LeadSinkKind = "telegram" | "max" | "webhook" | "none";
 
 export type LeadSendResult = { ok: true } | { ok: false; reason: "not-configured" | "failed" };
 

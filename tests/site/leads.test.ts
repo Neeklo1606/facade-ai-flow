@@ -3,6 +3,7 @@ import {
   LEAD_TIMEOUT_MS,
   leadSinkFromEnv,
   leadTelegramText,
+  maxLeadSink,
   telegramLeadSink,
   webhookLeadSink,
 } from "@/adapters/leads";
@@ -112,6 +113,21 @@ describe("адаптеры заявок", () => {
     expect(leadSinkFromEnv(env({ LEADS_WEBHOOK_URL: "https://h.test" })).kind).toBe("webhook");
     expect(leadSinkFromEnv(env({ LEADS_WEBHOOK_URL: "javascript:x" })).kind).toBe("none");
     expect(leadSinkFromEnv(env({})).kind).toBe("none");
+    // MAX (02.12): нужен и токен бота, и получатель; токен бота без получателя не включает
+    expect(leadSinkFromEnv(env({ MAX_BOT_TOKEN: "t", LEADS_MAX_USER_ID: "55" })).kind).toBe("max");
+    expect(leadSinkFromEnv(env({ MAX_BOT_TOKEN: "t" })).kind).toBe("none");
+  });
+
+  test("заявка в MAX: сообщение получателю, токен в заголовке", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response("{}");
+    }) as unknown as typeof fetch;
+    expect(await maxLeadSink("tok", "55", undefined, fake).send(LEAD)).toEqual({ ok: true });
+    expect(calls[0]!.url).toBe("https://platform-api.max.ru/messages?user_id=55");
+    expect((calls[0]!.init.headers as Record<string, string>)["Authorization"]).toBe("tok");
+    expect(JSON.parse(String(calls[0]!.init.body)).text).toBe(leadTelegramText(LEAD));
   });
 });
 

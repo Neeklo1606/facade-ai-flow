@@ -1,9 +1,41 @@
-# ГАЙКА на общем сервере с nginx хоста (neeklo.ru, 02.12.2026): свой Caddy не запускается,
-# приложение слушает только 127.0.0.1, HTTPS и домен держит nginx хоста (deploy/nginx-gaika.conf).
-#   docker compose -f docker-compose.yml -f deploy/compose.shared-host.yml --env-file deploy/.env up -d --build app
+# ГАЙКА на общем сервере с nginx хоста (neeklo.ru, 02.12.2026). Свой Caddy не запускается,
+# контейнеры слушают только 127.0.0.1, HTTPS и домены держит nginx хоста
+# (deploy/nginx-site.conf.template). Выкладка: scripts/deploy-server.sh.
+#   app  — рабочий контур с базой, домен DOMAIN, порт APP_PORT (3470)
+#   demo — публичный сайт и демо (данные во вкладке зрителя), домен DEMO_DOMAIN, порт DEMO_PORT (3471)
 services:
   app:
     ports:
       - "127.0.0.1:${APP_PORT:-3470}:3000"
   caddy:
     profiles: ["own-caddy"]
+  demo:
+    build:
+      context: .
+      target: run
+      args:
+        MODE: production
+        VITE_PUBLIC_URL: https://${DEMO_DOMAIN:?задайте DEMO_DOMAIN}
+        VITE_CONTACT_TG: ${CONTACT_TG:-}
+        VITE_METRIKA_ID: ${METRIKA_ID:-}
+        VITE_YANDEX_VERIFICATION: ${YANDEX_VERIFICATION:-}
+        VITE_GOOGLE_VERIFICATION: ${GOOGLE_VERIFICATION:-}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-3471}:3000"
+    environment:
+      PORT: 3000
+      PUBLIC_URL: https://${DEMO_DOMAIN}
+      CLIENT_LINK_KEY: ${CLIENT_LINK_KEY:-}
+      DEMO_ACCESS_KEY: ${DEMO_ACCESS_KEY:-}
+      AI_MODE: ${AI_MODE:-demo}
+      SEO_INDEX: ${SEO_INDEX:-}
+      # Заявки с сайта в MAX владельцу (GAIKA-LG-05): тот же бот, получатель LEADS_MAX_USER_ID
+      MAX_BOT_TOKEN: ${MAX_BOT_TOKEN:-}
+      MAX_API_URL: ${MAX_API_URL:-}
+      LEADS_MAX_USER_ID: ${LEADS_MAX_USER_ID:-}
