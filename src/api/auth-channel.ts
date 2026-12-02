@@ -6,9 +6,12 @@ import { serverEnv } from "@/lib/runtime-env";
  * код в журнал сервера и возвращает его экрану входа, а экран говорит об этом прямо.
  */
 export interface AuthChannel {
-  kind: "log" | "sms" | "email";
-  /** Код подтверждения на телефон. Возвращает код, если канал — заглушка */
-  sendCode(phone: string, code: string): Promise<{ shown: string | null }>;
+  kind: "log" | "sms" | "email" | "max";
+  /**
+   * Код подтверждения. Возвращает код, если канал — заглушка. `employeeId` — сотрудник
+   * с этим телефоном: канал MAX ищет по нему привязанный аккаунт
+   */
+  sendCode(phone: string, code: string, employeeId: string): Promise<{ shown: string | null }>;
   /** Одноразовая ссылка на почту. Возвращает ссылку, если канал — заглушка */
   sendLink(email: string, url: string): Promise<{ shown: string | null }>;
 }
@@ -34,10 +37,57 @@ const logChannel: AuthChannel = {
  * показывает код на экране. Молчаливая настройка по умолчанию не должна быть открытой дверью,
  * поэтому теперь заглушку включают явно, а без канала код не выдаётся никому.
  */
+/**
+ * Код в бот MAX (02.12.2026): сообщение уходит в аккаунт MAX, который сотрудник сам привязал
+ * («Ещё» → «Бот MAX»). Код не показывается на экране и не пишется в журнал. Не привязан —
+ * ничего не уходит, а экран отвечает так же, как при отправке: по ответу нельзя узнать,
+ * есть ли такой телефон и подключён ли MAX. Вход без MAX — по ссылке от администратора.
+ */
+export const maxAuthChannel: AuthChannel = {
+  kind: "max",
+  async sendCode(_phone, code, employeeId) {
+    const [{ gasServerDriver, appTimeZone }, { createMessengerDb }, { createMaxMessenger }] =
+      await Promise.all([
+        import("./gas-server-store"),
+        import("@/adapters/gas-ops/messenger-db"),
+        import("@/adapters/gas-ops/max/channel"),
+      ]);
+    const db = await gasServerDriver();
+    if (!db) return { shown: null };
+    const state = createMessengerDb(db, { timeZone: appTimeZone() });
+    const messenger = createMaxMessenger({
+      env: process.env,
+      channelUserOf: async (userId) =>
+        (await state.links()).find(
+          (l) => l.userId === userId && l.maxUserId !== null && !l.maxUserId.startsWith("tg:"),
+        )?.maxUserId ?? null,
+    });
+    await messenger
+      .send({
+        key: `login|${employeeId}|${Date.now()}`,
+        toUserId: employeeId,
+        text: `Код входа в учёт времени: ${code}. Действует 5 минут. Никому его не сообщайте. Если вы не входили, просто не отвечайте.`,
+        buttons: [],
+      })
+      .catch(() => undefined);
+    return { shown: null };
+  },
+  async sendLink() {
+    // Почты у бота нет: ссылку приглашения администратор передаёт сам
+    return { shown: null };
+  },
+};
+
 export function authChannel(): AuthChannel | null {
   const kind = serverEnv("AUTH_CHANNEL")?.trim();
   if (!kind) return null;
   if (kind === "log") return logChannel;
+  if (kind === "max") {
+    if (!serverEnv("MAX_BOT_TOKEN")?.trim()) {
+      throw new Error("AUTH_CHANNEL=max: задайте MAX_BOT_TOKEN, иначе коду некуда уходить");
+    }
+    return maxAuthChannel;
+  }
   throw new Error(
     `AUTH_CHANNEL=${kind}: настоящий канал отправки ещё не подключён. Порядок — docs/RUNBOOK.md`,
   );

@@ -2,10 +2,18 @@
 # Перед запуском: cp deploy/.env.example deploy/.env и заполнить значения.
 #   docker compose --env-file deploy/.env up -d --build
 #   docker compose --env-file deploy/.env run --rm migrate      # схема базы
+# Журналы контейнеров не растут без конца: 3 файла по 10 МБ (аудит 02.12.2026)
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: gaika
       POSTGRES_USER: gaika
@@ -46,6 +54,7 @@ services:
         VITE_YANDEX_VERIFICATION: ${YANDEX_VERIFICATION:-}
         VITE_GOOGLE_VERIFICATION: ${GOOGLE_VERIFICATION:-}
     restart: unless-stopped
+    logging: *logging
     environment:
       PORT: 3000
       DATABASE_URL: postgres://gaika:${POSTGRES_PASSWORD}@db:5432/gaika?sslmode=disable
