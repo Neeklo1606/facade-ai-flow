@@ -46,23 +46,24 @@ site() { # домен порт
   local conf=/etc/nginx/sites-enabled/\$1.conf
   if [ ! -f /etc/letsencrypt/live/\$1/fullchain.pem ]; then
     [ -f \$conf ] || printf 'server {\n listen 80;\n listen [::]:80;\n server_name %s;\n location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }\n location / { return 301 https://\$host\$request_uri; }\n}\n' \$1 > \$conf
-    nginx -t -q && systemctl reload nginx
+    nginx -t -q 2>/dev/null && systemctl reload nginx
     certbot certonly --webroot -w /var/www/letsencrypt -d \$1 --non-interactive --agree-tos --keep-until-expiring -q
     rm -f \$conf
   fi
   if [ ! -f \$conf ]; then
     sed -e "s/__DOMAIN__/\$1/g" -e "s/__PORT__/\$2/g" deploy/nginx-site.conf.template > \$conf
-    nginx -t -q && systemctl reload nginx
+    nginx -t -q 2>/dev/null && systemctl reload nginx
     echo "nginx: \$1 -> \$2"
   fi
 }
 site "\$DOMAIN" "\${APP_PORT:-3470}"
 site "\$DEMO_DOMAIN" "\${DEMO_PORT:-3471}"
 
-\$C build app demo migrate > /srv/gaika-build.log 2>&1 || { tail -30 /srv/gaika-build.log; exit 4; }
-\$C up -d db
-\$C --profile tools run --rm -T migrate | tail -2
-\$C up -d app demo
+\$C build app demo migrate < /dev/null > /srv/gaika-build.log 2>&1 || { tail -30 /srv/gaika-build.log; exit 4; }
+\$C up -d db < /dev/null
+# stdin закрыт: иначе compose run съедает остаток этого скрипта
+\$C --profile tools run --rm -T migrate < /dev/null | tail -2
+\$C up -d app demo < /dev/null
 sleep 10
 for u in "https://\$DOMAIN/robots.txt" "https://\$DEMO_DOMAIN/"; do
   code=\$(curl -s -o /dev/null -w '%{http_code}' "\$u"); echo "\$u -> \$code"
