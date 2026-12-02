@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/kit/field";
 import { Chip } from "@/components/ui/kit/status";
 import { ROLE_LABEL, type Role } from "@/api/gas-ops";
 import { useGasAccess, type AccessPerson, type AccessState } from "@/api/gas-access-client";
+import { issueMaxLink } from "@/api/gas-connections";
 
 const STATE_LABEL: Record<AccessState, string> = {
   active: "Входил",
@@ -45,7 +46,7 @@ const SELECT = "h-12 max-w-full rounded-control border border-line bg-surface px
 
 export function PeopleAccess() {
   const { load, act } = useGasAccess(true);
-  const [link, setLink] = useState<{ name: string; url: string } | null>(null);
+  const [link, setLink] = useState<{ name: string; url: string; max?: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -57,6 +58,15 @@ export function PeopleAccess() {
   if (load.kind === "loading") return <p className="text-meta text-text-3">Загружаю людей…</p>;
   if (load.kind === "failed") return <p className="text-meta text-danger">{load.reason}</p>;
   const { people, roles, brigades } = load.data;
+
+  async function maxLink(id: string, who: string) {
+    setBusy(true);
+    setError(null);
+    const result = await issueMaxLink(id);
+    setBusy(false);
+    if (!result.ok) return setError(result.reason);
+    setLink({ name: who, url: result.link, max: true });
+  }
 
   async function run(body: Record<string, string>, who: string) {
     setBusy(true);
@@ -96,6 +106,17 @@ export function PeopleAccess() {
               >
                 {p.state === "never" || p.state === "revoked" ? "Выдать ссылку" : "Новая ссылка"}
               </Button>
+              {p.state === "revoked" ? null : (
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void maxLink(p.id, p.name)}
+                  data-testid="access-max-link"
+                >
+                  Ссылка в MAX
+                </Button>
+              )}
               {p.self || p.state === "revoked" ? null : confirm === p.id ? (
                 <>
                   <Button
@@ -125,10 +146,13 @@ export function PeopleAccess() {
 
       {link ? (
         <div className="surface-1 flex flex-col gap-2 p-4" data-testid="access-link-box">
-          <p className="type-text font-medium">Ссылка входа для «{link.name}»</p>
+          <p className="type-text font-medium">
+            {link.max ? "Ссылка на бота MAX" : "Ссылка входа"} для «{link.name}»
+          </p>
           <p className="text-meta text-text-3">
-            Действует 72 часа и срабатывает один раз. Передайте её лично или в мессенджере: SMS и
-            Telegram не подключены. Новая ссылка гасит прежнюю.
+            {link.max
+              ? "Человек открывает её на телефоне с MAX и нажимает «Начать»: бот узнает его. Действует 72 часа, срабатывает один раз."
+              : "Действует 72 часа и срабатывает один раз. Передайте её лично или в мессенджере: SMS и Telegram не подключены. Новая ссылка гасит прежнюю."}
           </p>
           <input
             readOnly

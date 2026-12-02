@@ -43,10 +43,25 @@ import type {
 import { GasAccessError, callGasMethod } from "./gas-ops-server";
 import { appTimeZone, gasServerDriver, gasServerStore } from "./gas-server-store";
 
-export const NOT_LINKED_TEXT =
-  "Аккаунт не привязан к сотруднику. Обратитесь к менеджеру: он отправит приглашение.";
+export const NOT_LINKED_TEXT = [
+  "Бот учёта времени бригад. Пока он не знает, кто вы.",
+  "Как подключиться: войдите на сайт учёта по своей ссылке, откройте «Ещё» (у бригадира «Профиль») → «Бот MAX» → «Подключить MAX». Или попросите ссылку у администратора.",
+].join("\n");
 export const NOT_FOREMAN_TEXT =
-  "Бот принимает время от бригадира. Остальные действия на сайте учёта времени.";
+  "Вы подключены. Время бот принимает от бригадира и ведёт его по шагам. Вам бот пришлёт записи, которые ждут проверки, а принять их можно на сайте учёта времени.";
+
+/** Справка по команде /help: что умеет бот бригадира */
+export const HELP_TEXT = [
+  "Что умеет бот:",
+  "• «Внести время»: объект → день → начало и конец → перерыв → «Отправить». Запись уходит менеджеру на проверку.",
+  "• Можно написать одной фразой: «Ленина 5, вчера 8:00-17:00, перерыв 30».",
+  "• «Мои записи»: последние записи бригады и их статус.",
+  "• Менеджер спросил уточнение: ответьте прямо здесь.",
+  "Начать заново: /start",
+].join("\n");
+
+const isHelp = (event: InboundEvent) =>
+  event.kind === "text" && /^\/(help|помощь)\b/i.test(event.payload.trim());
 
 export interface MaxDeps {
   store: GasStore;
@@ -54,6 +69,8 @@ export interface MaxDeps {
   messenger: OutboundMessenger;
   /** Местное время без пояса: «2026-10-03T18:05:00» */
   now: () => string;
+  /** Адрес сайта для кнопок-ссылок: `PUBLIC_URL`; нет — сообщения без ссылок */
+  siteUrl?: string | undefined;
 }
 
 export type MaxOutcome =
@@ -119,6 +136,13 @@ export async function handleInbound(deps: MaxDeps, event: InboundEvent): Promise
     return { status: "not-foreman" };
   }
 
+  if (isHelp(event)) {
+    const current = (await deps.state.session(event.channelUserId)) ?? initialBotState(ctx);
+    const reply = channelReply(botReply(current, ctx), current, ctx);
+    await say(userId, `${HELP_TEXT}\n\n${reply.text}`, reply.buttons);
+    return { status: "handled", entryId: null };
+  }
+
   // Новый запуск начинает диалог сначала; иначе продолжаем с сохранённого шага
   let state: BotState =
     event.kind === "start"
@@ -159,7 +183,45 @@ export async function handleInbound(deps: MaxDeps, event: InboundEvent): Promise
   if (entryId) await deps.state.record(event.externalId, entryId);
   const reply = channelReply(botReply(state, ctx!), state, ctx!);
   await say(userId, [...notes, reply.text].join("\n"), reply.buttons);
+  if (entryId) await notifyReviewers(deps, snapshot, entryId).catch(() => undefined);
   return { status: "handled", entryId };
+}
+
+/**
+ * Новая запись из бота ждёт проверки: менеджерам и администраторам с привязанным MAX уходит
+ * короткое сообщение со ссылкой на «Проверку». Автопринятая запись никого не тревожит.
+ * Сбой отправки не мешает бригадиру: запись уже сохранена
+ */
+async function notifyReviewers(
+  deps: MaxDeps,
+  snapshot: {
+    users: { id: string; role: string }[];
+    entries: TimeEntry[];
+    objects: { id: string; label: string }[];
+  },
+  entryId: string,
+): Promise<void> {
+  const entry = snapshot.entries.find((e) => e.id === entryId);
+  if (!entry || entry.status !== "pending" || isAutoAccepted(entry)) return;
+  const links = await deps.state.links();
+  const reviewers = snapshot.users.filter(
+    (u) =>
+      (u.role === "manager" || u.role === "admin") &&
+      links.some((l) => l.userId === u.id && l.maxUserId !== null),
+  );
+  if (!reviewers.length) return;
+  const object = snapshot.objects.find((o) => o.id === entry.objectId)?.label ?? "объект";
+  const hours = (entry.minutes / 60).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  const day = `${entry.day.slice(8, 10)}.${entry.day.slice(5, 7)}`;
+  const site = deps.siteUrl?.replace(/\/+$/, "");
+  for (const reviewer of reviewers) {
+    await deps.messenger.send({
+      key: `review|${entry.id}|${reviewer.id}`,
+      toUserId: reviewer.id,
+      text: `Новая запись ${entry.number} ждёт проверки: ${object}, ${day}, ${hours} ч.`,
+      buttons: site ? [{ label: "Открыть проверку", to: `${site}/gas/moderation` }] : [],
+    });
+  }
 }
 
 /**
@@ -305,7 +367,13 @@ async function serverDeps(channel: "max" | "telegram"): Promise<MaxDeps | null> 
     channel === "telegram"
       ? createTelegramMessenger({ env, channelUserOf })
       : createMaxMessenger({ env, channelUserOf });
-  return { store, state, messenger, now: () => localNow(timeZone) };
+  return {
+    store,
+    state,
+    messenger,
+    now: () => localNow(timeZone),
+    siteUrl: env["PUBLIC_URL"]?.trim() || undefined,
+  };
 }
 
 /** Вебхук MAX рабочего контура: канал из окружения сервера, состояние диалогов в базе */

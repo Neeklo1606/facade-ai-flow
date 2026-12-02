@@ -652,6 +652,13 @@ export function CardBody({
         value={card.version.objectId}
         onPick={(id) => void attach(id)}
         options={intake.objects.map((o) => ({ value: o.id, label: o.label, meta: o.code }))}
+        {...(card.version.objectId
+          ? {}
+          : {
+              createLabel: "Создать новый объект",
+              onCreate: (query: string) =>
+                setDraft({ ...card.draft, label: query || card.draft.label }),
+            })}
       />
     </div>
   );

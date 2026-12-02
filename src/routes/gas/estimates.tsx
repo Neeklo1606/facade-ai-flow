@@ -2,7 +2,7 @@ import { completePageHead } from "@/lib/page-head";
 import { DirectoryTabs } from "@/components/gas-ops/directory/DirectoryTabs";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Download, Trash2, Upload } from "lucide-react";
+import { ArrowRight, Check, Download, Plus, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/kit/field";
 import { ListRow } from "@/components/ui/kit/list";
@@ -25,6 +25,7 @@ import {
   suggestEstimateObject,
   useGasEstimateActions,
   useGasWorkCost,
+  canConfirmVersion,
   correctionOf,
   type CostRule,
   type EstimateVersion,
@@ -51,7 +52,9 @@ import {
   workTextOf,
   ESTIMATE_KIND_LABEL,
   SECTION_ROLE_LABEL,
+  useEstimateIntake,
   useKeepEstimateSource,
+  type ObjectDraft,
 } from "@/api/gas-estimate-intake";
 import { DeleteConfirm } from "@/components/gas-ops/cleanup/DeleteConfirm";
 
@@ -254,6 +257,9 @@ function EstimatesPage() {
                     onClick={() => setOpenId(v.id)}
                     data-testid="estimate-pending"
                   />
+                  {actor.canManageEstimates ? (
+                    <PendingActions version={v} onOpen={() => setOpenId(v.id)} />
+                  ) : null}
                 </li>
               );
             })}
@@ -628,6 +634,86 @@ const ESTIMATE_STATUS: Record<string, { word: string; dot: string }> = {
   missing: { word: "Нет сметы", dot: "bg-text-3" },
 };
 
+/**
+ * Действия прямо в «Ждут подтверждения» (обратная связь 02.12): следующий шаг смет у строки,
+ * а не в разделе объектов. Деньги подтверждаются той же командой, что в разборе версии
+ */
+function PendingActions({ version, onOpen }: { version: EstimateVersion; onOpen: () => void }) {
+  const estimateActions = useGasEstimateActions();
+  const [busy, setBusy] = useState(false);
+  const needsReview = version.parseStatus === "needs-review" && !version.issuesReviewedBy;
+  const ready = canConfirmVersion(version);
+
+  const review = async () => {
+    setBusy(true);
+    const result = await estimateActions.reviewIssues(version.id);
+    setBusy(false);
+    if (result.ok) notify("Замечания отмечены проверенными. Смету можно подтвердить");
+    else toast.error(result.message);
+  };
+
+  const confirm = async () => {
+    setBusy(true);
+    const result = await estimateActions.confirm(version.id);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    const { estimate, changedEntries, waitingEntries, lockedEntries, keptEntries } = result.value;
+    notify(
+      `Смета подтверждена: ${fmtRub(estimate.amountRub)}. ${recalcNote({
+        changed: changedEntries,
+        waiting: waitingEntries,
+        locked: lockedEntries,
+        kept: keptEntries,
+      })}`,
+    );
+  };
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-2 px-row pb-row"
+      data-testid="estimate-pending-actions"
+    >
+      {!version.objectId ? (
+        <Button variant="secondary" size="sm" onClick={onOpen}>
+          Выбрать или создать объект
+        </Button>
+      ) : needsReview ? (
+        <>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={busy}
+            onClick={() => void review()}
+            data-testid="estimate-pending-review"
+          >
+            <Check aria-hidden />
+            Замечания проверены
+          </Button>
+          <Button variant="quiet" size="sm" onClick={onOpen}>
+            Посмотреть замечания
+          </Button>
+        </>
+      ) : ready.ok ? (
+        <Button
+          variant="primary"
+          size="sm"
+          loading={busy}
+          loadingText="Подтверждаю..."
+          onClick={() => void confirm()}
+          data-testid="estimate-pending-confirm"
+        >
+          Подтвердить
+        </Button>
+      ) : (
+        <span className="text-meta text-warn">{ready.reason}</span>
+      )}
+    </div>
+  );
+}
+
 /** У объекта есть стоимость: подтверждённая смета или ручной ввод */
 function hasCost(row: WorkCostRow): boolean {
   return !!row.estimate && row.estimate.status !== "missing";
@@ -697,6 +783,10 @@ function VersionSheet({
   const removal = useEstimateRemoval(version.id);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
+  const intake = useEstimateIntake();
+  // «Создать объект» прямо из разбора (обратная связь 02.12): поля из шапки сметы
+  const [draft, setDraft] = useState<ObjectDraft | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const object = directory.objects.find((o) => o.id === version.objectId) ?? null;
   const suggested =
     !object && suggestion ? (directory.objects.find((o) => o.id === suggestion) ?? null) : null;
@@ -716,6 +806,41 @@ function VersionSheet({
     const result = await estimateActions.link({ id: version.id, objectId: id });
     if (!result.ok) toast.error(result.message);
   };
+
+  const startCreate = (name: string) => {
+    const base = intake.cardOf(version.id, "payroll")?.draft;
+    setCreateError(null);
+    setDraft({
+      label: name || base?.label || "",
+      code: base?.code ?? "",
+      settlement: base?.settlement ?? null,
+      workType: base?.workType ?? null,
+      address: base?.address ?? null,
+      estimateNumber: base?.estimateNumber ?? null,
+    });
+  };
+
+  const create = async () => {
+    if (!draft) return;
+    setBusy(true);
+    const result = await intake.createObject(version.id, draft, "payroll");
+    setBusy(false);
+    if (!result.ok) {
+      setCreateError(result.message);
+      toast.error(result.message);
+      return;
+    }
+    notify(`Объект ${result.value.code} создан, смета прикреплена`);
+    setDraft(null);
+  };
+
+  const reviewIssues = async () => {
+    const result = await estimateActions.reviewIssues(version.id);
+    if (!result.ok) toast.error(result.message);
+  };
+  // Следующий шаг до подтверждения виден у самой кнопки «Подтвердить» (обратная связь 02.12)
+  const needsReview =
+    canManage && !confirmed && !version.issuesReviewedBy && version.parseStatus === "needs-review";
 
   const confirm = async () => {
     setBusy(true);
@@ -740,18 +865,38 @@ function VersionSheet({
 
   const footer =
     canManage && !confirmed ? (
-      <Button
-        variant="primary"
-        className="flex-1"
-        size="field"
-        disabled={!ready.ok}
-        loading={busy}
-        loadingText="Подтверждаю..."
-        onClick={() => void confirm()}
-        iconEnd={<ArrowRight />}
-      >
-        Подтвердить смету
-      </Button>
+      <div className="flex w-full flex-col gap-2">
+        {!ready.ok ? (
+          <p className="text-meta text-warn" data-testid="estimate-confirm-reason">
+            {ready.reason}
+          </p>
+        ) : null}
+        <div className="flex w-full flex-wrap gap-2">
+          {needsReview ? (
+            <Button
+              variant="secondary"
+              size="field"
+              className="flex-1"
+              onClick={() => void reviewIssues()}
+              data-testid="estimate-review-footer"
+            >
+              Замечания проверены
+            </Button>
+          ) : null}
+          <Button
+            variant="primary"
+            className="flex-1"
+            size="field"
+            disabled={!ready.ok}
+            loading={busy}
+            loadingText="Подтверждаю..."
+            onClick={() => void confirm()}
+            iconEnd={<ArrowRight />}
+          >
+            Подтвердить смету
+          </Button>
+        </div>
+      </div>
     ) : undefined;
   const content = (
     <>
@@ -779,14 +924,7 @@ function VersionSheet({
             </ul>
             {canManage && !version.issuesReviewedBy && version.parseStatus === "needs-review" ? (
               <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={async () => {
-                    const result = await estimateActions.reviewIssues(version.id);
-                    if (!result.ok) toast.error(result.message);
-                  }}
-                >
+                <Button variant="secondary" size="sm" onClick={() => void reviewIssues()}>
                   Замечания проверены
                 </Button>
                 <Button variant="quiet" size="sm" disabled={!canManageRules} onClick={onManual}>
@@ -829,6 +967,67 @@ function VersionSheet({
               <Button variant="quiet" size="sm" onClick={() => setPicker(true)}>
                 {object ? "Сменить объект" : "Выбрать объект"}
               </Button>
+              {!object && !draft ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => startCreate("")}
+                  data-testid="estimate-version-create-object"
+                >
+                  <Plus aria-hidden />
+                  Создать объект
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {draft && !object ? (
+            <div
+              className="flex flex-col gap-3 rounded-card border border-line-2 p-card"
+              data-testid="estimate-version-create-form"
+            >
+              <p className="text-meta text-text-2">
+                Новый объект появится в справочнике, смета прикрепится к нему.
+              </p>
+              <Field
+                label="Адрес или название"
+                value={draft.label}
+                onChange={(label) => setDraft({ ...draft, label })}
+                error={draft.label.trim() ? null : "Укажите адрес"}
+                showError
+              />
+              <Field
+                label="Номер объекта"
+                value={draft.code}
+                onChange={(code) => setDraft({ ...draft, code })}
+                hint="По умолчанию номер сметы"
+                error={draft.code.trim() ? null : "Укажите номер"}
+                showError
+              />
+              <Field
+                label="Вид работ"
+                value={draft.workType ?? ""}
+                onChange={(workType) => setDraft({ ...draft, workType: workType || null })}
+              />
+              {createError ? (
+                <p role="alert" className="text-meta text-down">
+                  {createError}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={busy}
+                  disabled={!draft.label.trim() || !draft.code.trim()}
+                  onClick={() => void create()}
+                  data-testid="estimate-version-create-confirm"
+                >
+                  Создать и прикрепить
+                </Button>
+                <Button variant="quiet" size="sm" onClick={() => setDraft(null)}>
+                  Отмена
+                </Button>
+              </div>
             </div>
           ) : null}
         </section>
@@ -946,7 +1145,7 @@ function VersionSheet({
             {view.formula}
             {view.costRub !== null ? `. В записи идёт целыми рублями: ${fmtRub(view.costRub)}` : ""}
           </p>
-          {!ready.ok && !confirmed ? (
+          {!ready.ok && !confirmed && !canManage ? (
             <p className="mt-2 text-meta text-warn">{ready.reason}</p>
           ) : null}
           {canManageRules && version.objectId ? (
@@ -1038,6 +1237,7 @@ function VersionSheet({
         value={version.objectId}
         onPick={(id) => void link(id)}
         options={directory.objects.map((o) => ({ value: o.id, label: o.label, meta: o.code }))}
+        {...(object ? {} : { createLabel: "Создать новый объект", onCreate: startCreate })}
       />
     </>
   );

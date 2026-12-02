@@ -12,7 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSheetLayer } from "@/lib/ui/bottom-layers";
 import { createSheetHistory, highlightParts, monthGrid, plural } from "@/lib/ui/kit-logic";
@@ -253,6 +253,8 @@ export function PickerSheet({
   value,
   onPick,
   searchLabel = "Поиск",
+  createLabel,
+  onCreate,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -261,6 +263,9 @@ export function PickerSheet({
   value: string | null;
   onPick: (value: string) => void;
   searchLabel?: string;
+  /** Нет в списке: «Создать новый объект». Получает строку поиска как подсказку названия */
+  createLabel?: string;
+  onCreate?: (query: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const list = options.filter((o) =>
@@ -313,6 +318,23 @@ export function PickerSheet({
           Ничего не найдено по «{query}»
         </p>
       )}
+      {onCreate ? (
+        <button
+          type="button"
+          data-testid="picker-create"
+          onClick={() => {
+            onCreate(query.trim());
+            onOpenChange(false);
+          }}
+          className="mt-2 flex min-h-14 w-full items-center gap-3 rounded-control border border-dashed border-line-2 px-3 text-left text-body text-text focus-ring"
+        >
+          <Plus className="size-5 shrink-0 text-orange" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            {createLabel ?? "Создать новый"}
+            {query.trim() ? ` «${query.trim()}»` : ""}
+          </span>
+        </button>
+      ) : null}
     </Sheet>
   );
 }

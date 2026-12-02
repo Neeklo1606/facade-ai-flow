@@ -25,6 +25,7 @@ import {
 import { ResetButton } from "./GasShell";
 import { SCREEN_ICON } from "./icons";
 import { RoleList } from "./RolePicker";
+import { MaxConnect } from "./MaxConnect";
 
 /**
  * Вкладка «Ещё» учёта выработки (ADR-048): экран, а не шторка. Разделы роли вне панели
@@ -51,6 +52,8 @@ export function GasMoreScreen() {
         role={brand.clientShort}
         onChange={() => setRoles(true)}
       />
+
+      <MaxConnect />
 
       {sections.map((section) => (
         <SettingsGroup key={section.group} title={GAS_NAV_LABEL[section.group]}>

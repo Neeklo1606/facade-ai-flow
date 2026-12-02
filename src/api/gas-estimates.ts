@@ -25,7 +25,8 @@ import {
   type ParsedWorkbook,
 } from "@/domain/gas-ops/estimate-labels";
 import {
-  applyRule,
+  sectionAdjustment,
+  versionCost,
   canConfirmVersion,
   fmtNormVsFact,
   latestConfirmed,
@@ -387,7 +388,7 @@ export async function readScheduleFile(
 
 export { ESTIMATE_FORMAT_LABEL, PARSE_STATUS_LABEL } from "@/domain/gas-ops/estimate-labels";
 export type { TotalKey } from "@/domain/gas-ops/estimate-labels";
-export { correctionOf } from "@/domain/gas-ops/work-cost";
+export { canConfirmVersion, correctionOf } from "@/domain/gas-ops/work-cost";
 export type { CorrectionTarget, EstimateCorrection } from "@/domain/gas-ops/work-cost";
 export {
   RULE_STATUS_LABEL,
@@ -427,11 +428,16 @@ export interface EstimateVersionView {
   ready: { ok: true } | { ok: false; reason: string };
 }
 
+/** Разница правок разделов без оглядки на правило: для сверки суммы разделов с итогом */
+const sectionDelta = (version: EstimateVersion) =>
+  sectionAdjustment(version, [{ key: "withoutVat", sign: 1 }]);
+
 /** Вид разобранной версии сметы: всё посчитано здесь, экран только показывает */
 export function estimateVersionView(version: EstimateVersion, rule: CostRule): EstimateVersionView {
   const sum = version.sections.reduce((a, s) => a + s.kopecks, 0);
   const withoutVat = version.totals.withoutVat?.kopecks ?? null;
-  const cost = applyRule(version.totals, rule.terms, version.extras ?? []);
+  const cost = versionCost(version, rule.terms);
+  const adjusted = sectionAdjustment(version, rule.terms);
   return {
     totals: TOTAL_ORDER.filter((key) => version.totals[key]).map((key) => ({
       key,
@@ -450,8 +456,10 @@ export function estimateVersionView(version: EstimateVersion, rule: CostRule): E
       withoutVat === null || version.sections.length === 0
         ? null
         : `Сумма разделов ${kop(sum)}${
-            Math.abs(sum - withoutVat) <= TOLERANCE_KOPECKS
-              ? ", сходится с итогом без НДС"
+            Math.abs(sum - withoutVat - sectionDelta(version)) <= TOLERANCE_KOPECKS
+              ? sectionDelta(version) !== 0
+                ? ", сходится с итогом без НДС с учётом правок разделов"
+                : ", сходится с итогом без НДС"
               : ", не сходится с итогом без НДС"
           }`,
     labor: version.laborHours
@@ -460,7 +468,10 @@ export function estimateVersionView(version: EstimateVersion, rule: CostRule): E
           row: version.laborHours.row,
         }
       : null,
-    formula: ruleFormula(rule.terms),
+    formula:
+      adjusted === 0
+        ? ruleFormula(rule.terms)
+        : `${ruleFormula(rule.terms)}, ${adjusted < 0 ? "минус" : "плюс"} правки разделов ${kop(Math.abs(adjusted))}`,
     cost: cost.ok ? kop(cost.kopecks) : null,
     costRub: cost.ok ? Math.round(cost.kopecks / 100) : null,
     ready: canConfirmVersion(version),

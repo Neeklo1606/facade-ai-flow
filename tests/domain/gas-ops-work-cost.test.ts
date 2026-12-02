@@ -7,6 +7,7 @@ import {
   allocateByMinutes,
   applyRule,
   canConfirmVersion,
+  correctVersion,
   fmtNormVsFact,
   latestConfirmed,
   nextVersion,
@@ -15,7 +16,9 @@ import {
   recalcObject,
   ruleFor,
   ruleFormula,
+  sectionAdjustment,
   suggestObject,
+  versionCost,
   workCostRub,
   type CostRule,
   type EstimateVersion,
@@ -269,5 +272,60 @@ describe("регрессия отчёта до рубля", () => {
     const cost = own.reduce((a, e) => a + (e.amountRub ?? 0), 0);
     const result = recalcObject(seed.entries, objectId, cost);
     expect(totalOf(result.entries, "confirmed").total.amountRub).toBe(1_524_132);
+  });
+});
+
+/** Обратная связь 02.12: обнулили ненужный раздел — стоимость работ меньше на ту же сумму */
+describe("правки разделов в стоимости работ", () => {
+  const sections = [
+    { title: "Раздел 1", kopecks: 6_000_000, row: 30 },
+    { title: "Раздел 2", kopecks: 2_000_091, row: 90 },
+  ];
+  const corrected = (): EstimateVersion => {
+    const base = version({ sections });
+    const result = correctVersion(
+      base,
+      { target: { kind: "section", row: 90 }, kopecks: 0, note: "не работы бригад" },
+      "u-manager",
+      "2026-12-02T10:00:00",
+    );
+    if (!result.ok) throw new Error(result.reason);
+    return result.version;
+  };
+
+  test("без правок стоимость прежняя", () => {
+    expect(sectionAdjustment(version({ sections }), DEFAULT_COMPANY_RULE.terms)).toBe(0);
+    expect(workCostRub(version({ sections }), DEFAULT_COMPANY_RULE)).toBe(50_001);
+  });
+
+  test("обнулённый раздел вычитается из стоимости", () => {
+    const v = corrected();
+    expect(sectionAdjustment(v, DEFAULT_COMPANY_RULE.terms)).toBe(-2_000_091);
+    // 80 000,91 − 30 000,25 − 20 000,91 = 29 999,75 → 30 000 ₽
+    expect(workCostRub(v, DEFAULT_COMPANY_RULE)).toBe(30_000);
+  });
+
+  test("повторная правка считает от исходного значения файла", () => {
+    const once = corrected();
+    const again = correctVersion(
+      once,
+      { target: { kind: "section", row: 90 }, kopecks: 1_000_000, note: "половина" },
+      "u-manager",
+      "2026-12-02T10:05:00",
+    );
+    if (!again.ok) throw new Error(again.reason);
+    expect(sectionAdjustment(again.version, DEFAULT_COMPANY_RULE.terms)).toBe(-1_000_091);
+  });
+
+  test("правило не от итога без НДС: разделы в стоимость не идут", () => {
+    expect(sectionAdjustment(corrected(), [{ key: "payroll", sign: 1 }])).toBe(0);
+  });
+
+  test("стоимость не уходит ниже нуля", () => {
+    const v = {
+      ...corrected(),
+      totals: { ...corrected().totals, materials: { kopecks: 7_000_000, row: 184 } },
+    };
+    expect(versionCost(v, DEFAULT_COMPANY_RULE.terms)).toEqual({ ok: true, kopecks: 0 });
   });
 });

@@ -60,6 +60,11 @@ services:
       AI_MODE: ${AI_MODE:-demo}
       SEO_INDEX: ${SEO_INDEX:-}
       PUBLIC_URL: https://${DOMAIN}
+      # Бот MAX (docs/customer/max-setup.md): без токена и секрета вебхук отвечает 501
+      MAX_BOT_TOKEN: ${MAX_BOT_TOKEN:-}
+      MAX_WEBHOOK_SECRET: ${MAX_WEBHOOK_SECRET:-}
+      MAX_BOT_USERNAME: ${MAX_BOT_USERNAME:-}
+      MAX_API_URL: ${MAX_API_URL:-}
       # Исходные файлы смет (ADR-086): том estimate-files, в копию входит вместе с базой
       ESTIMATE_FILES_DIR: /data/estimate-files
     volumes:

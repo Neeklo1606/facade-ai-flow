@@ -1,0 +1,9 @@
+# ГАЙКА на общем сервере с nginx хоста (neeklo.ru, 02.12.2026): свой Caddy не запускается,
+# приложение слушает только 127.0.0.1, HTTPS и домен держит nginx хоста (deploy/nginx-gaika.conf).
+#   docker compose -f docker-compose.yml -f deploy/compose.shared-host.yml --env-file deploy/.env up -d --build app
+services:
+  app:
+    ports:
+      - "127.0.0.1:${APP_PORT:-3470}:3000"
+  caddy:
+    profiles: ["own-caddy"]
