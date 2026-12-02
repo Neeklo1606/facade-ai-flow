@@ -107,7 +107,13 @@ import {
 } from "@/domain/gas-ops/week";
 import { CHANNEL_LABEL, type EntryChannel } from "@/domain/gas-ops/model";
 import { AUTO_ACTOR } from "@/domain/gas-ops/review-policy";
-import { peopleRows, tabelRows, type PersonRow, type TabelRow } from "@/domain/gas-ops/tabel";
+import {
+  awaitingTime,
+  peopleRows,
+  tabelRows,
+  type PersonRow,
+  type TabelRow,
+} from "@/domain/gas-ops/tabel";
 import { downloadWeekXlsx } from "@/lib/gas-ops/export";
 import { staffRows, type StaffRow } from "@/domain/gas-ops/staff";
 import {
@@ -828,6 +834,44 @@ export function useGasTabel(): {
       week: { from: data.week.from, to: data.week.to },
       locked: periodState(data.periods, data.week.from).closed !== null,
     };
+  }, [data]);
+}
+
+/** Строка «Ждём время» табеля: подписи объекта и бригады для экрана */
+export interface AwaitingTimeView {
+  key: string;
+  objectId: string;
+  objectLabel: string;
+  brigadeLabel: string;
+  sections: string[];
+}
+
+/**
+ * Назначено на неделю, а записей нет (обратная связь 03.12): строки табеля дают только
+ * записи времени, поэтому ожидание показывается отдельным списком над сеткой
+ */
+export function useGasAwaitingTime(): AwaitingTimeView[] {
+  const data = useGasSnapshot();
+  return useMemo(() => {
+    const expected = expectations({
+      days: data.week.days,
+      brigades: data.brigades,
+      objects: data.objects,
+      schedule: data.schedule,
+      assignments: data.assignments,
+    });
+    return awaitingTime({
+      days: data.week.days,
+      entries: data.entries,
+      sectionAssignments: data.sectionAssignments ?? [],
+      expected,
+    }).map((x) => ({
+      key: `${x.brigadeId}|${x.objectId}`,
+      objectId: x.objectId,
+      objectLabel: data.objects.find((o) => o.id === x.objectId)?.label ?? "Объект удалён",
+      brigadeLabel: data.brigades.find((b) => b.id === x.brigadeId)?.name ?? "Бригада удалена",
+      sections: x.sections,
+    }));
   }, [data]);
 }
 

@@ -8,6 +8,7 @@
  * - Контекст диалога собирается из снимка так же, как веб-симулятор: та же машина T2.
  */
 import type { BotContext, BotKey, BotReply, BotState } from "./bot-dialog";
+import { ENTRY_STATUS_LABEL } from "./model";
 import { summaryOf } from "./bot-dialog";
 import { crewOn, type CrewMember } from "./crew";
 import type { User } from "./model";
@@ -163,6 +164,7 @@ export function botContextFor(
     entries: data.entries.filter((e) => e.brigadeId === brigadeId),
     crewSize: crewOn(data.crew as CrewMember[], brigadeId, data.today).length || null,
     newKey,
+    sectionAssignments: data.sectionAssignments ?? [],
   };
 }
 
@@ -188,7 +190,18 @@ export function channelReply(reply: BotReply, state: BotState, ctx: BotContext):
         .slice()
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 5)
-        .map((e) => `${e.number}: ${e.day.slice(8, 10)}.${e.day.slice(5, 7)}, ${e.minutes} мин`),
+        .map((e) => {
+          const object = ctx.allowed.find((o) => o.id === e.objectId)?.label;
+          const hours = `${Math.floor(e.minutes / 60)} ч${e.minutes % 60 ? ` ${e.minutes % 60} мин` : ""}`;
+          return [
+            `${e.number}: ${e.day.slice(8, 10)}.${e.day.slice(5, 7)}`,
+            object,
+            hours,
+            ENTRY_STATUS_LABEL[e.status]?.toLowerCase(),
+          ]
+            .filter(Boolean)
+            .join(", ");
+        }),
     );
   }
   if (reply.hint) lines.push(reply.hint);
