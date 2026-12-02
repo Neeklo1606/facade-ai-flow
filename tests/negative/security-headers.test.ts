@@ -82,12 +82,12 @@ describe("заголовки безопасности", () => {
     expect(login.get("referrer-policy")).toBe("no-referrer");
   });
 
-  test("рабочий контур не встраивается в чужие окна, демонстрация встраивается редактором", () => {
+  test("ни рабочий контур, ни демонстрация не встраиваются в чужие окна (ADR-093)", () => {
     const working = new Map(securityHeaders({ pathname: "/gas", working: true }));
     expect(working.get("x-frame-options")).toBe("SAMEORIGIN");
     expect(working.get("content-security-policy")).toBe("frame-ancestors 'self'");
     const demo = new Map(securityHeaders({ pathname: "/gas", working: false }));
-    expect(demo.has("x-frame-options")).toBe(false);
+    expect(demo.get("x-frame-options")).toBe("SAMEORIGIN");
   });
 });
 
