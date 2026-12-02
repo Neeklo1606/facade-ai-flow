@@ -47,20 +47,33 @@ import { cn } from "@/lib/utils";
 import { CardBody } from "./EstimateIntake";
 import { EditableAmount } from "./EditableAmount";
 
-export function EstimateFlowButton({ className }: { className?: string }) {
+export function EstimateFlowButton({
+  className,
+  label = "Загрузить смету",
+  variant = "primary",
+  size,
+  testId = "estimate-flow-open",
+}: {
+  className?: string;
+  label?: string;
+  variant?: "primary" | "secondary";
+  size?: "sm";
+  testId?: string;
+}) {
   const actor = useGasActor();
   const [open, setOpen] = useState(false);
   if (!actor.canManageEstimates) return null;
   return (
     <>
       <Button
-        variant="primary"
+        variant={variant}
+        {...(size ? { size } : {})}
         className={className}
         onClick={() => setOpen(true)}
         iconEnd={<Upload />}
-        data-testid="estimate-flow-open"
+        data-testid={testId}
       >
-        Загрузить смету
+        {label}
       </Button>
       {open ? <EstimateFlow open={open} onOpenChange={setOpen} /> : null}
     </>

@@ -1,8 +1,8 @@
 import { completePageHead } from "@/lib/page-head";
 import { DirectoryTabs } from "@/components/gas-ops/directory/DirectoryTabs";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, Download, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowRight, Check, Download, Plus, Table2, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/kit/field";
 import { ListRow } from "@/components/ui/kit/list";
@@ -940,9 +940,17 @@ function VersionSheet({
             Объект
           </h3>
           {object ? (
-            <p className="text-body">
-              {object.code} · {object.label}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-body">
+                {object.code} · {object.label}
+              </p>
+              <Button asChild variant="quiet" size="sm">
+                <Link to="/gas/tabel" search={{ q: object.label }} data-testid="estimate-to-tabel">
+                  <Table2 aria-hidden />
+                  Показать в табеле
+                </Link>
+              </Button>
+            </div>
           ) : suggested ? (
             <>
               <p className="text-body">

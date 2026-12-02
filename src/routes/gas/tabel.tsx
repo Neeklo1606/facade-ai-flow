@@ -34,6 +34,7 @@ import {
   ToggleChip,
 } from "@/components/gas-ops/filters/FilterChip";
 import { ExportMenu } from "@/components/gas-ops/tabel/ExportMenu";
+import { EstimatesButton, tabelObjectIds } from "@/components/gas-ops/tabel/EstimatesPanel";
 import { EmptyBlock } from "@/components/ui/kit/states";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -633,6 +634,12 @@ function TabelPage() {
     </>
   );
 
+  /* Сметы объектов недели прямо из табеля (обратная связь 02.12) */
+  const estimatesButton =
+    !actor.canSeeMoney || clientContour ? null : (
+      <EstimatesButton objectIds={tabelObjectIds(tabel.rows.map((r) => r.id))} />
+    );
+
   /* ---------------- Панель инструментов: одна строка (4.5) ---------------- */
   const toolbar = (
     <div
@@ -716,7 +723,10 @@ function TabelPage() {
       >
         {fullscreen ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
       </Button>
-      <span className="ms-auto">{exportMenu(false)}</span>
+      <span className="ms-auto flex items-center gap-1.5">
+        {estimatesButton}
+        {exportMenu(false)}
+      </span>
     </div>
   );
 
@@ -880,6 +890,7 @@ function TabelPage() {
         {legend}
         {/* Сверка с файлом заказчика только в его личном контуре (ADR-047) */}
         {clientContour ? <ReconcileBlock /> : null}
+        {estimatesButton}
         {exportMenu(true)}
       </div>
     );
