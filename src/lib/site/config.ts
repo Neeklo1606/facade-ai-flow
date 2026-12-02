@@ -1,7 +1,7 @@
 /**
  * Переменные публичного сайта (01_SPEC 13, ADR-047). Все значения необязательны:
  * без них работает вариант по умолчанию из спецификации. `VITE_*` подставляются при сборке,
- * после изменения в Lovable нужен повторный Publish. Серверные читаются при запросе.
+ * после изменения нужна новая выкладка (scripts/deploy-server.sh). Серверные читаются при запросе.
  */
 import { serverEnv } from "@/lib/runtime-env";
 
@@ -9,7 +9,7 @@ const env = (value: string | undefined) => (value ?? "").trim();
 
 /** Публичный адрес для canonical и og:url */
 export const PUBLIC_URL = (
-  env(import.meta.env["VITE_PUBLIC_URL"]) || "https://facade-ai-flow.lovable.app"
+  env(import.meta.env["VITE_PUBLIC_URL"]) || "https://gaika-demo.neeklo.ru"
 ).replace(/\/+$/, "");
 
 /** Telegram владельца для связи, без @ */

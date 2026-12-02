@@ -5,7 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_DATA_SOURCE?: "demo" | "server";
   /** Запасной способ задать ключ доступа, когда хостинг умеет только переменные сборки (TASK-A5) */
   readonly VITE_DEMO_ACCESS_KEY?: string;
-  /** Публичный адрес для og-тегов, если демонстрация переедет с адреса Lovable */
+  /** Публичный адрес для og-тегов, по умолчанию https://gaika-demo.neeklo.ru */
   readonly VITE_PUBLIC_URL?: string;
   /** Куда ведёт «Обсудить пилот» на финале показа; пусто — кнопки нет (ADR-038) */
   readonly VITE_CONTACT_URL?: string;

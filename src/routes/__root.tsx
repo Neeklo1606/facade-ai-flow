@@ -13,7 +13,6 @@ import {
 import { useEffect, type ReactNode, lazy, Suspense } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { reportClientError, startErrorReporting } from "@/lib/error-report";
 import { AppProvider } from "@/lib/app-context";
 import { BOOT_SPLASH_HTML, BOOT_SPLASH_SCRIPT } from "@/lib/boot-splash";
@@ -64,7 +63,6 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
     reportClientError(error, { kind: "react_error_boundary" });
   }, [error]);
 

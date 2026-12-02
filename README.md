@@ -143,8 +143,10 @@ components / routes   экраны
    с датой, либо пометка «не проверено».
 6. **Ключей в репозитории нет.** Только переменные окружения; порядок — в
    [docs/RUNBOOK.md](docs/RUNBOOK.md).
-7. **История не переписывается.** Репозиторий связан с Lovable: без force-push, rebase и amend
-   уже отправленных коммитов.
+7. **История не переписывается.** Без force-push, rebase и amend уже отправленных коммитов.
+8. **Выкладка — только `scripts/deploy-server.sh` из `main`** на свой сервер (сайт
+   gaika-demo.neeklo.ru, рабочий контур gaika.neeklo.ru). Lovable не используется с 02.12.2026,
+   порядок и смена домена — [docs/runbook/shared-server.md](docs/runbook/shared-server.md).
 
 ## Если что-то не работает
 

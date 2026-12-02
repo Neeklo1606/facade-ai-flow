@@ -5,8 +5,8 @@
  * - `referrer-policy` — адрес страницы не уходит на чужие сайты; экран входа не передаёт его
  *   никому: в адресе там одноразовая ссылка-приглашение;
  * - `permissions-policy` — камера, микрофон и место только для самого сервиса;
- * - рабочий контур (есть база и вход): страницы не встраиваются в чужие окна. Демонстрацию
- *   встраивает редактор Lovable, поэтому там запрет не ставится.
+ * - страницы не встраиваются в чужие окна: ни рабочий контур, ни демонстрация. Раньше демо
+ *   встраивал редактор Lovable; с 02.12.2026 Lovable не используется (ADR-093).
  *
  * HSTS ставит Caddy (deploy/Caddyfile): сервер приложения за ним видит обычный http.
  */
@@ -22,10 +22,8 @@ export function securityHeaders(input: { pathname: string; working: boolean }): 
       "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()",
     ],
   ];
-  if (input.working) {
-    headers.push(["x-frame-options", "SAMEORIGIN"]);
-    headers.push(["content-security-policy", "frame-ancestors 'self'"]);
-  }
+  headers.push(["x-frame-options", "SAMEORIGIN"]);
+  headers.push(["content-security-policy", "frame-ancestors 'self'"]);
   return headers;
 }
 
