@@ -19,6 +19,9 @@ docs/gaika/screenshots
 .env
 .env.*
 !.env.example
+# Режимы сборки без секретов (в git): без .env.server образ MODE=server собирался демо-версией
+!.env.server
+!.env.production
 deploy/.env
 # Реальные сметы заказчика, файлы смет и копии базы не попадают ни в один слой образа (ADR-086)
 .local
