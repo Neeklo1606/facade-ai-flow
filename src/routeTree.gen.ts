@@ -102,6 +102,7 @@ import { Route as ApiGasEstimateFolderRouteImport } from './routes/api/gas/estim
 import { Route as ApiGasExecDocsRouteImport } from './routes/api/gas/exec-docs'
 import { Route as ApiGasExportRouteImport } from './routes/api/gas/export'
 import { Route as ApiGasMaxCheckRouteImport } from './routes/api/gas/max-check'
+import { Route as ApiGasMaxLinkRouteImport } from './routes/api/gas/max-link'
 import { Route as ApiGasRfqRouteImport } from './routes/api/gas/rfq'
 import { Route as ApiMaxWebhookRouteImport } from './routes/api/max/webhook'
 import { Route as ApiOfficeConnectionsRouteImport } from './routes/api/office/connections'
@@ -587,6 +588,11 @@ const ApiGasMaxCheckRoute = ApiGasMaxCheckRouteImport.update({
   path: '/api/gas/max-check',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGasMaxLinkRoute = ApiGasMaxLinkRouteImport.update({
+  id: '/api/gas/max-link',
+  path: '/api/gas/max-link',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiGasRfqRoute = ApiGasRfqRouteImport.update({
   id: '/api/gas/rfq',
   path: '/api/gas/rfq',
@@ -776,6 +782,7 @@ export interface FileRoutesByFullPath {
   '/api/gas/exec-docs': typeof ApiGasExecDocsRoute
   '/api/gas/export': typeof ApiGasExportRoute
   '/api/gas/max-check': typeof ApiGasMaxCheckRoute
+  '/api/gas/max-link': typeof ApiGasMaxLinkRoute
   '/api/gas/rfq': typeof ApiGasRfqRoute
   '/api/max/webhook': typeof ApiMaxWebhookRoute
   '/api/office/connections': typeof ApiOfficeConnectionsRoute
@@ -887,6 +894,7 @@ export interface FileRoutesByTo {
   '/api/gas/exec-docs': typeof ApiGasExecDocsRoute
   '/api/gas/export': typeof ApiGasExportRoute
   '/api/gas/max-check': typeof ApiGasMaxCheckRoute
+  '/api/gas/max-link': typeof ApiGasMaxLinkRoute
   '/api/gas/rfq': typeof ApiGasRfqRoute
   '/api/max/webhook': typeof ApiMaxWebhookRoute
   '/api/office/connections': typeof ApiOfficeConnectionsRoute
@@ -1001,6 +1009,7 @@ export interface FileRoutesById {
   '/api/gas/exec-docs': typeof ApiGasExecDocsRoute
   '/api/gas/export': typeof ApiGasExportRoute
   '/api/gas/max-check': typeof ApiGasMaxCheckRoute
+  '/api/gas/max-link': typeof ApiGasMaxLinkRoute
   '/api/gas/rfq': typeof ApiGasRfqRoute
   '/api/max/webhook': typeof ApiMaxWebhookRoute
   '/api/office/connections': typeof ApiOfficeConnectionsRoute
@@ -1116,6 +1125,7 @@ export interface FileRouteTypes {
     | '/api/gas/exec-docs'
     | '/api/gas/export'
     | '/api/gas/max-check'
+    | '/api/gas/max-link'
     | '/api/gas/rfq'
     | '/api/max/webhook'
     | '/api/office/connections'
@@ -1227,6 +1237,7 @@ export interface FileRouteTypes {
     | '/api/gas/exec-docs'
     | '/api/gas/export'
     | '/api/gas/max-check'
+    | '/api/gas/max-link'
     | '/api/gas/rfq'
     | '/api/max/webhook'
     | '/api/office/connections'
@@ -1340,6 +1351,7 @@ export interface FileRouteTypes {
     | '/api/gas/exec-docs'
     | '/api/gas/export'
     | '/api/gas/max-check'
+    | '/api/gas/max-link'
     | '/api/gas/rfq'
     | '/api/max/webhook'
     | '/api/office/connections'
@@ -1421,6 +1433,7 @@ export interface RootRouteChildren {
   ApiGasExecDocsRoute: typeof ApiGasExecDocsRoute
   ApiGasExportRoute: typeof ApiGasExportRoute
   ApiGasMaxCheckRoute: typeof ApiGasMaxCheckRoute
+  ApiGasMaxLinkRoute: typeof ApiGasMaxLinkRoute
   ApiGasRfqRoute: typeof ApiGasRfqRoute
   ApiMaxWebhookRoute: typeof ApiMaxWebhookRoute
   ApiOfficeConnectionsRoute: typeof ApiOfficeConnectionsRoute
@@ -2089,6 +2102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGasMaxCheckRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/gas/max-link': {
+      id: '/api/gas/max-link'
+      path: '/api/gas/max-link'
+      fullPath: '/api/gas/max-link'
+      preLoaderRoute: typeof ApiGasMaxLinkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/gas/rfq': {
       id: '/api/gas/rfq'
       path: '/api/gas/rfq'
@@ -2372,6 +2392,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGasExecDocsRoute: ApiGasExecDocsRoute,
   ApiGasExportRoute: ApiGasExportRoute,
   ApiGasMaxCheckRoute: ApiGasMaxCheckRoute,
+  ApiGasMaxLinkRoute: ApiGasMaxLinkRoute,
   ApiGasRfqRoute: ApiGasRfqRoute,
   ApiMaxWebhookRoute: ApiMaxWebhookRoute,
   ApiOfficeConnectionsRoute: ApiOfficeConnectionsRoute,

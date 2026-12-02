@@ -453,9 +453,43 @@ export function nextVersion(objectId: string | null, versions: EstimateVersion[]
   );
 }
 
+/**
+ * Правки разделов в стоимости (обратная связь 02.12): раздел обнулили или уменьшили — стоимость
+ * работ меняется на ту же разницу. Разделы — части итога без НДС, поэтому разница идёт в
+ * стоимость, только если правило берёт «Всего без НДС» или «ВСЕГО по смете» со знаком плюс.
+ * Отрицательная — разделы уменьшили. 0 — правок разделов нет или правило их не включает
+ */
+export function sectionAdjustment(
+  version: Pick<EstimateVersion, "sections" | "corrections">,
+  terms: readonly CostRuleTerm[],
+): number {
+  const fromTotal = terms.some(
+    (t) => t.sign === 1 && (t.key === "withoutVat" || t.key === "total"),
+  );
+  if (!fromTotal) return 0;
+  let delta = 0;
+  for (const section of version.sections) {
+    const first = (version.corrections ?? []).find(
+      (c) => c.target.kind === "section" && c.target.row === section.row,
+    );
+    if (first) delta += section.kopecks - first.fromKopecks;
+  }
+  return delta;
+}
+
+/** Стоимость по правилу с учётом правок разделов, копейки; не ниже нуля */
+export function versionCost(
+  version: Pick<EstimateVersion, "totals" | "extras" | "sections" | "corrections">,
+  terms: CostRuleTerm[],
+): RuleResult {
+  const result = applyRule(version.totals, terms, version.extras ?? []);
+  if (!result.ok) return result;
+  return { ok: true, kopecks: Math.max(0, result.kopecks + sectionAdjustment(version, terms)) };
+}
+
 /** Стоимость работ по версии и правилу, целые рубли (округление в конце) */
 export function workCostRub(version: EstimateVersion, rule: CostRule): number | null {
-  const result = applyRule(version.totals, rule.terms, version.extras ?? []);
+  const result = versionCost(version, rule.terms);
   if (!result.ok) return null;
   return Math.round(result.kopecks / 100);
 }

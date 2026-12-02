@@ -18,10 +18,16 @@ import type {
 } from "@/ports/messenger";
 
 /**
- * Адрес API. Документация dev.max.ru просит слать запросы на platform-api2, а не на
- * старый platform-api (ADR-087)
+ * Адрес API по умолчанию (ADR-087, поправка 02.12.2026). Документация просит platform-api2,
+ * но его сертификат выдан УЦ Минцифры: Node и curl без этого корня отвечают
+ * UNABLE_TO_GET_ISSUER_CERT_LOCALLY (проверено на сервере 02.12). platform-api принимает тот
+ * же токен в заголовке и отвечает. Переключить: `MAX_API_URL=https://platform-api2.max.ru`
+ * вместе с `NODE_EXTRA_CA_CERTS` на корень Минцифры
  */
-export const MAX_API = "https://platform-api2.max.ru";
+export const MAX_API = "https://platform-api.max.ru";
+
+/** Адрес API из окружения: `MAX_API_URL` или адрес по умолчанию, без «/» в конце */
+export const maxApi = (env: MaxEnv) => (env["MAX_API_URL"]?.trim() || MAX_API).replace(/\/+$/, "");
 /** Заголовок, в котором MAX присылает секрет подписки (`X-Max-Bot-Api-Secret`) */
 export const MAX_SECRET_HEADER = "x-max-bot-api-secret";
 /** Путь вебхука сервиса: его адрес подписывают в MAX (`POST /subscriptions`) */
@@ -136,7 +142,7 @@ export function createMaxMessenger(options: MaxMessengerOptions): OutboundMessen
   const http = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date().toISOString());
   const request = async (method: "POST" | "PUT", path: string, body: unknown) => {
-    const response = await http(`${MAX_API}${path}`, {
+    const response = await http(`${maxApi(options.env)}${path}`, {
       method,
       headers: { Authorization: token, "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -200,7 +206,7 @@ export async function checkMaxChannel(options: MaxCheckOptions): Promise<MaxChec
   const http = options.fetch ?? fetch;
   const get = async (path: string) => {
     try {
-      const response = await http(`${MAX_API}${path}`, {
+      const response = await http(`${maxApi(options.env)}${path}`, {
         method: "GET",
         headers: { Authorization: token },
       });
@@ -221,7 +227,7 @@ export async function checkMaxChannel(options: MaxCheckOptions): Promise<MaxChec
         me.status === 401
           ? "MAX не принял токен (401). Скопируйте токен заново в настройках бота"
           : me.status === 0
-            ? "MAX не ответил: нет связи с platform-api2.max.ru"
+            ? `MAX не ответил: нет связи с ${maxApi(options.env)}`
             : `MAX ответил ${me.status}`,
     });
     // Без принятого токена подписки не прочитать

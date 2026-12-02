@@ -87,8 +87,8 @@ describe("проверка канала MAX: адаптер", () => {
     ]);
     expect(lines[0]!.text).toContain("@id0000000000_bot");
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      "GET https://platform-api2.max.ru/me",
-      "GET https://platform-api2.max.ru/subscriptions",
+      "GET https://platform-api.max.ru/me",
+      "GET https://platform-api.max.ru/subscriptions",
     ]);
     expect(calls.every((c) => c.auth === TOKEN)).toBe(true);
     expect(JSON.stringify(lines)).not.toContain(TOKEN);
@@ -191,7 +191,7 @@ describe("проверка канала MAX: маршрут /api/gas/max-check",
     const body = await (await maxCheckResponse(post("test"), d)).json();
     expect(body).toMatchObject({ configured: true, action: "test", ok: true });
     expect(max.calls).toHaveLength(1);
-    expect(max.calls[0]!.url).toBe("https://platform-api2.max.ru/messages?user_id=555");
+    expect(max.calls[0]!.url).toBe("https://platform-api.max.ru/messages?user_id=555");
     expect(max.calls[0]!.body).toEqual({ text: MAX_TEST_TEXT });
   });
 
