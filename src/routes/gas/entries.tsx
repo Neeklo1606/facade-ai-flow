@@ -1,7 +1,7 @@
 import { completePageHead } from "@/lib/page-head";
 import type { AccrualDecision } from "@/api/gas-section-accrual";
 import { showDemoMarks } from "@/lib/cabinet";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, MessageCircleQuestion, MoreHorizontal, SearchX } from "lucide-react";
 import { QueueCard } from "@/components/gas-ops/review/QueueCard";
@@ -50,6 +50,7 @@ import {
   type InfoKind,
 } from "@/api/gas-ops";
 import { plural } from "@/lib/format";
+import { searchDate, searchOneOf, searchText, useSearchPatch } from "@/lib/gas-ops/url-state";
 import { toast, toastUndo } from "@/lib/toast";
 
 /**
@@ -62,6 +63,15 @@ import { toast, toastUndo } from "@/lib/toast";
 interface EntriesSearch {
   q?: string | undefined;
   crew?: "none" | undefined;
+  /** Фильтры, день и открытая запись в адресе (ADR-096): «Назад» возвращает их */
+  status?: string | undefined;
+  brigade?: string | undefined;
+  object?: string | undefined;
+  source?: string | undefined;
+  kind?: string | undefined;
+  channel?: string | undefined;
+  day?: string | undefined;
+  open?: string | undefined;
 }
 
 export const Route = createFileRoute("/gas/entries")({
@@ -71,6 +81,14 @@ export const Route = createFileRoute("/gas/entries")({
     return {
       q: q.trim() ? q.trim().slice(0, 120) : undefined,
       crew: search["crew"] === "none" ? "none" : undefined,
+      status: searchText(search["status"]),
+      brigade: searchText(search["brigade"]),
+      object: searchText(search["object"]),
+      source: searchText(search["source"]),
+      kind: searchText(search["kind"]),
+      channel: searchText(search["channel"]),
+      day: searchDate(search["day"]),
+      open: searchText(search["open"]),
     };
   },
   head: () =>
@@ -107,21 +125,42 @@ function EntriesPage() {
   // С 768 деталь панелью справа, таблица с 1024 (ADR-045, V7)
   const wide = useIsWide();
   const floatingBottom = useFloatingBottom();
-  const navigate = useNavigate({ from: Route.fullPath });
-  const { q, crew } = Route.useSearch();
+  const params = Route.useSearch();
+  const { q, crew } = params;
+  const patch = useSearchPatch();
 
   const [search, setSearch] = useState(q ?? "");
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [brigade, setBrigade] = useState("all");
-  const [object, setObject] = useState("all");
-  const [day, setDay] = useState<string | null>(null);
-  const [source, setSource] = useState<SourceFilter>("all");
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [channel, setChannel] = useState<ChannelFilter>("all");
-  const [noCrew, setNoCrew] = useState(crew === "none");
+  /*
+   * Фильтры и день в адресе (ADR-096): заменяют текущий шаг истории, открытая запись кладёт
+   * новый. Чужое значение в адресе читается как «все»
+   */
+  const status = (searchOneOf(params.status, STATUSES) ?? "all") as StatusFilter;
+  const brigade = params.brigade ?? "all";
+  const object = params.object ?? "all";
+  const day = params.day ?? null;
+  const source = (searchOneOf(params.source, ["fact-report", "mock"] as const) ??
+    "all") as SourceFilter;
+  const kind = (searchOneOf(params.kind, ["error", "suspicion", "finance", "clean"] as const) ??
+    "all") as KindFilter;
+  const channel = (searchOneOf(params.channel, CHANNELS) ?? "all") as ChannelFilter;
+  const noCrew = crew === "none";
+  const filter = (key: string) => (value: string | null) =>
+    patch({ [key]: value === "all" || value === null ? undefined : value }, { replace: true });
+  const setStatus = filter("status");
+  const setBrigade = filter("brigade");
+  const setObject = filter("object");
+  const setDay = filter("day");
+  const setSource = filter("source");
+  const setKind = filter("kind");
+  const setChannel = filter("channel");
+  const setNoCrew = (value: boolean) =>
+    patch({ crew: value ? "none" : undefined }, { replace: true });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const open = params.open ?? null;
+  /** Открыть запись: шаг истории; соседняя запись стрелками заменяет шаг */
+  const setOpen = (id: string | null, replace = false) =>
+    patch({ open: id ?? undefined }, { replace });
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [columns, setColumns] = useState<ColumnKey[]>(DEFAULT_COLUMNS);
   const [columnsOpen, setColumnsOpen] = useState(false);
@@ -130,8 +169,13 @@ function EntriesPage() {
   const [clarifyOpen, setClarifyOpen] = useState(false);
 
   // Поиск из шапки: новый запрос заменяет строку поиска экрана
-  useEffect(() => setSearch(q ?? ""), [q]);
-  useEffect(() => setNoCrew(crew === "none"), [crew]);
+  useEffect(
+    () =>
+      setSearch((current) =>
+        (current.trim().slice(0, 120) || undefined) === q ? current : (q ?? ""),
+      ),
+    [q],
+  );
 
   const views = useGasEntries({
     brigadeId: brigade === "all" ? undefined : brigade,
@@ -196,21 +240,14 @@ function EntriesPage() {
     Number(channel !== "all") +
     Number(noCrew);
 
-  const resetFilters = () => {
-    setBrigade("all");
-    setObject("all");
-    setStatus("all");
-    setSource("all");
-    setKind("all");
-    setChannel("all");
-    setNoCrew(false);
-    if (crew) void navigate({ search: (prev) => ({ ...prev, crew: undefined }), replace: true });
-  };
+  const FILTER_KEYS = ["brigade", "object", "status", "source", "kind", "channel", "crew"];
+  const resetFilters = () =>
+    patch(Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])), { replace: true });
   const reset = () => {
-    resetFilters();
-    setDay(null);
     setSearch("");
-    if (q || crew) void navigate({ search: {}, replace: true });
+    patch(Object.fromEntries([...FILTER_KEYS, "day", "q"].map((key) => [key, undefined])), {
+      replace: true,
+    });
   };
 
   const days = week.days.map((d) => ({
@@ -254,11 +291,7 @@ function EntriesPage() {
       ? {
           key: "crew",
           label: "Без состава",
-          clear: () => {
-            setNoCrew(false);
-            if (crew)
-              void navigate({ search: (prev) => ({ ...prev, crew: undefined }), replace: true });
-          },
+          clear: () => setNoCrew(false),
         }
       : null,
   ].filter((c): c is { key: string; label: string; clear: () => void } => !!c);
@@ -405,7 +438,10 @@ function EntriesPage() {
               value={search}
               onChange={(value) => {
                 setSearch(value);
-                if (!value && q) void navigate({ search: {}, replace: true });
+                patch(
+                  { q: value.trim() ? value.trim().slice(0, 120) : undefined },
+                  { replace: true },
+                );
               }}
             />
             <Button
@@ -490,7 +526,10 @@ function EntriesPage() {
                 value={search}
                 onChange={(value) => {
                   setSearch(value);
-                  if (!value && q) void navigate({ search: {}, replace: true });
+                  patch(
+                    { q: value.trim() ? value.trim().slice(0, 120) : undefined },
+                    { replace: true },
+                  );
                 }}
               />
               <Button
@@ -600,7 +639,7 @@ function EntriesPage() {
             onStep={(delta) => {
               const index = rows.findIndex((row) => row.id === open);
               const next = rows[Math.min(rows.length - 1, Math.max(0, index + delta))];
-              if (next) setOpen(next.id);
+              if (next) setOpen(next.id, true);
             }}
           >
             {panel}
