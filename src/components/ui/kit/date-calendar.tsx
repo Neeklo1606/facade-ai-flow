@@ -12,5 +12,5 @@ export default function DateCalendar(
     onSelect: (date: Date | undefined) => void;
   },
 ) {
-  return <Calendar mode="single" locale={ru} weekStartsOn={1} {...props} />;
+  return <Calendar mode="single" locale={ru} weekStartsOn={1} className="date-cal" {...props} />;
 }

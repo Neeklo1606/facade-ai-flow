@@ -5747,3 +5747,26 @@ main {
     padding: 32px;
   }
 }
+
+/* Календарь поля даты (ADR-095): дни без рамок и фона, выбранный день тёмной таблеткой,
+   сегодня обведён. Иначе у кнопки-иконки «Газа» каждый день в своём кружке */
+.date-cal [data-day] {
+  border-color: transparent;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .date-cal [data-day]:hover {
+    background: var(--panel-2);
+  }
+}
+.date-cal [data-today] [data-day] {
+  border-color: var(--line-2);
+}
+.date-cal [data-day][data-selected-single="true"] {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+.date-cal [data-outside] [data-day] {
+  color: var(--ink-3);
+}
