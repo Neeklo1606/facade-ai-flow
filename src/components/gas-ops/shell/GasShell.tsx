@@ -60,6 +60,7 @@ import {
   useGasEntries,
   useGasEstimates,
   useGasQueueCounts,
+  useGasPeriodLabel,
 } from "@/api/gas-ops";
 import { SearchField, SearchPalette } from "@/components/shell/SearchPalette";
 import { buildGasIndex } from "@/lib/search/gas-index";
@@ -833,7 +834,7 @@ function GasScreenHeader({ screen }: { screen: GasScreen }) {
   const sections = useRoleNav();
   const group = groupOf(screen, sections);
   const actor = useGasActor();
-  const brand = useGasBrand();
+  const period = useGasPeriodLabel();
   const counts = useGasQueueCounts();
   const canReview = screensFor(actor.role).some((s) => s.key === "moderation");
   const pending = canReview && counts.pending > 0 ? `${counts.pending} ждут проверки` : null;
@@ -907,7 +908,7 @@ function GasScreenHeader({ screen }: { screen: GasScreen }) {
       </div>
       <div className="gas-counters-row gas-counters">
         <p className="gas-counters-default">
-          {brand.periodLabel}
+          {period}
           {pending ? " · " : null}
           {/* Первое действие менеджера со старта и любого экрана: число ведёт в «Проверку»
               (обход QA 23.11, 390: на старте строка была текстом без перехода) */}

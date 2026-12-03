@@ -6,7 +6,13 @@
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { useGasActor } from "@/api/gas-ops";
-import { useObjectPath, usePendingEstimateId, type PathStep } from "@/api/gas-section-accrual";
+import {
+  useObjectPath,
+  usePendingEstimateId,
+  useSectionAssignments,
+  type PathStep,
+} from "@/api/gas-section-accrual";
+import { gasScreen } from "@/lib/gas-ops/screens";
 import { EstimateFlowButton } from "@/components/gas-ops/estimates/EstimateFlow";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +26,9 @@ export function ObjectPath({ objectId, label }: { objectId: string; label: strin
   const current = steps.find((s) => s.state === "current") ?? null;
   // «Подтвердить стоимость» открывает шторку именно этой сметы, а не общий список
   const pendingId = usePendingEstimateId(objectId);
+  // «Внести время» на шаге «Часы» (ADR-097): бригада первого назначенного раздела
+  const brigadeId = useSectionAssignments(objectId)[0]?.brigadeId ?? null;
+  const canEnter = gasScreen("brigade").roles.includes(actor.role);
   if (steps.length === 0) return null;
   return (
     <section
@@ -67,6 +76,16 @@ export function ObjectPath({ objectId, label }: { objectId: string; label: strin
             <a href="#object-sections" className={actionClass}>
               Назначить бригады
             </a>
+          ) : null}
+          {current?.key === "hours" && brigadeId && canEnter ? (
+            <Link
+              to="/gas/brigade"
+              search={{ brigade: brigadeId, object: objectId }}
+              className={actionClass}
+              data-testid="object-path-enter-time"
+            >
+              Внести время
+            </Link>
           ) : null}
           {current?.key === "hours" || current?.key === "accrual" ? (
             <Link to="/gas/moderation" className={actionClass}>

@@ -11,5 +11,10 @@ export const Route = createFileRoute("/gas/brigade")({
       gasTitle("Сегодня бригадира"),
       "Бригадир вносит время бригады за день: объект, состав, начало, окончание и перерыв.",
     ),
+  // Переход «Внести время» из табеля, объекта и мастера сметы (ADR-097): бригада и объект сразу
+  validateSearch: (search: Record<string, unknown>): { brigade?: string; object?: string } => ({
+    ...(typeof search["brigade"] === "string" ? { brigade: search["brigade"] } : {}),
+    ...(typeof search["object"] === "string" ? { object: search["object"] } : {}),
+  }),
   component: BrigadeToday,
 });

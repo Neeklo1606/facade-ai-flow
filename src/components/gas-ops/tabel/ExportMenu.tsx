@@ -55,10 +55,16 @@ export function ExportMenu({
   tour?: boolean;
 }) {
   const records = (n: number) => `${n} ${plural(n, "запись", "записи", "записей")}`;
+  // Нет принятых — утверждённый файл был бы пустым (ADR-097): кнопка объясняет, что сделать
+  const nothing = confirmed === 0;
   const approvedHint =
     finalLeft > 0
       ? `Сначала итоговая проверка: осталось ${finalLeft}`
-      : `${records(confirmed)}, только принятые`;
+      : nothing
+        ? unchecked
+          ? `Принятых записей нет: примите ${unchecked} в «Проверке»`
+          : "Принятых записей за неделю нет"
+        : `${records(confirmed)}, только принятые`;
   const draftHint = unchecked
     ? `${records(confirmed + unchecked)}, из них ${unchecked} ${plural(unchecked, "непроверенная", "непроверенные", "непроверенных")}`
     : `${records(confirmed)}, непроверенных нет`;
@@ -68,7 +74,7 @@ export function ExportMenu({
       <div className="flex flex-col gap-2" data-testid="export-phone">
         <Button
           data-tour={tour ? "export" : undefined}
-          disabled={busy || finalLeft > 0}
+          disabled={busy || finalLeft > 0 || nothing}
           className="h-12 w-full"
           onClick={() => onDownload("approved")}
         >
@@ -122,7 +128,7 @@ export function ExportMenu({
       <DropdownMenuContent align="end" sideOffset={6} className="filter-pop w-80 border-0 p-1.5">
         <DropdownMenuItem
           className="export-item"
-          disabled={busy || finalLeft > 0}
+          disabled={busy || finalLeft > 0 || nothing}
           onSelect={() => onDownload("approved")}
         >
           <FileCheck2 aria-hidden className="mt-0.5 size-5 shrink-0 text-up" />
@@ -155,6 +161,12 @@ export function ExportMenu({
           <DropdownMenuItem asChild className="export-item">
             <Link to="/gas/week" className="type-label text-flame-text">
               Перейти к итоговой проверке
+            </Link>
+          </DropdownMenuItem>
+        ) : nothing && unchecked ? (
+          <DropdownMenuItem asChild className="export-item">
+            <Link to="/gas/moderation" className="type-label text-flame-text">
+              Перейти к проверке
             </Link>
           </DropdownMenuItem>
         ) : null}

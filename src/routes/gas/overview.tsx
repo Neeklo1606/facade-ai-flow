@@ -9,7 +9,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { gasTitle } from "@/lib/gas-ops/brand";
-import { useGasBrand } from "@/lib/gas-ops/contour";
+import { useGasPeriodLabel } from "@/api/gas-ops";
 import { BarList, ColumnChart, KpiStrip, Panel, ProgressStack } from "@/components/ui/kit/charts";
 import { useGasOverview } from "@/api/gas-overview";
 import { EstimateFlowButton } from "@/components/gas-ops/estimates/EstimateFlow";
@@ -31,7 +31,7 @@ export const Route = createFileRoute("/gas/overview")({
 });
 
 function OverviewPage() {
-  const brand = useGasBrand();
+  const period = useGasPeriodLabel();
   const o = useGasOverview();
   return (
     <div className="flex flex-col gap-section">
@@ -75,7 +75,7 @@ function OverviewPage() {
             value: o.kpis.rate.value,
             trend: o.kpis.rate.trend,
             series: "lavender",
-            note: brand.periodLabel,
+            note: period,
           },
           {
             label: "Ждут решения",
