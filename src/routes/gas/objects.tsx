@@ -17,10 +17,10 @@ import { fmtShortDay } from "@/components/gas-ops/review/rules";
 import { fmtHours, fmtRate, fmtRub, useGasObjects, type ObjectCard } from "@/api/gas-ops";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useGasBrand, useIsClientContour } from "@/lib/gas-ops/contour";
+import { useIsClientContour } from "@/lib/gas-ops/contour";
 import { ScheduleImport } from "@/components/gas-ops/schedule/ScheduleImport";
 import { AddObject } from "@/components/gas-ops/directory/AddObject";
-import { useGasActor } from "@/api/gas-ops";
+import { useGasActor, useGasPeriodLabel } from "@/api/gas-ops";
 import {
   SCHEDULE_TEMPLATE,
   downloadTemplate,
@@ -78,7 +78,7 @@ function statusOf(card: ObjectCard): string {
 function ObjectsPage() {
   const actor = useGasActor();
   const { schedule } = useGasSchedule();
-  const brand = useGasBrand();
+  const period = useGasPeriodLabel();
   const clientContour = useIsClientContour();
   const cards = useGasObjects();
   const desktop = useIsDesktop();
@@ -237,7 +237,7 @@ function ObjectsPage() {
     <div className="flex flex-col gap-block">
       <DirectoryTabs />
       <p className="text-meta text-text-3">
-        Объекты и назначения на неделю {brand.periodLabel}
+        Объекты и назначения на неделю {period}
         {/* Граница договора заказчика называется только в его личном контуре (L3) */}
         {schedule
           ? ` · график из файла, строк ${schedule.rows.length}`

@@ -64,7 +64,9 @@ function ForemanPage() {
   const back = useBack("/gas/more");
   // Менеджер и администратор смотрят бот глазами бригады из справочника (ADR-069)
   const viewBrigade = useGasViewBrigade();
-  const brigadeId = actor.brigadeId ?? viewBrigade ?? "";
+  // Выбор бригады для менеджера и администратора (ADR-097): раньше бот всегда шёл за «Бригаду 1»
+  const [pickedBrigade, setPickedBrigade] = useState<string | null>(null);
+  const brigadeId = actor.brigadeId ?? pickedBrigade ?? viewBrigade ?? "";
   const brigade = directory.brigades.find((b) => b.id === brigadeId);
   const speakerName = isForeman ? actor.name : (brigade?.leadName ?? "Бригадир");
   const employeeId = isForeman
@@ -111,16 +113,33 @@ function ForemanPage() {
     >
       <div className="flex min-h-0 flex-1 flex-col lg:flex-none">
         {!isForeman ? (
-          <p className="text-meta hidden min-h-10 shrink-0 items-center justify-center gap-2 bg-surface-2 px-4 text-text-2 lg:mb-3 lg:flex lg:rounded-full">
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 bg-surface-2 px-4 py-1.5 text-meta text-text-2 lg:mb-3 lg:rounded-full">
             <Eye className="size-4" aria-hidden />
-            Так выглядит бот бригадира
-          </p>
+            <span>Так выглядит бот бригадира</span>
+            <label className="flex items-center gap-1.5">
+              <span>за бригаду</span>
+              <select
+                aria-label="Бригада, за которую вносится время"
+                className="min-h-9 rounded-control border border-line bg-surface-1 px-2 text-meta-strong text-text focus-ring"
+                value={brigadeId}
+                onChange={(event) => setPickedBrigade(event.target.value)}
+              >
+                {directory.brigades.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                    {b.leadName ? ` · ${b.leadName}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         ) : null}
         <div
           data-tour="bot"
           className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none bg-void lg:w-[390px] lg:h-[min(780px,calc(100dvh_-_150px))] lg:min-h-[600px] lg:flex-none lg:rounded-[44px] lg:ring-[10px] lg:ring-surface-3"
         >
           <BotChat
+            key={brigadeId}
             brigadeId={brigadeId}
             speakerName={speakerName}
             employeeId={employeeId}

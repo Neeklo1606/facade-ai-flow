@@ -73,6 +73,13 @@ test("два раздела у бригады: табель ждёт время,
   await expect(row).toBeVisible();
   await expect(row).toContainText(titles[0]!.slice(0, 12));
 
+  // «Внести время» прямо из табеля (ADR-097): форма бригадира на этой бригаде и объекте
+  const objectLabel = (await row.locator("p").first().innerText()).trim();
+  await row.getByRole("link", { name: "Внести время" }).click();
+  await expect(page).toHaveURL(/\/gas\/brigade\?.*brigade=brg-1/);
+  await expect(page.getByRole("heading", { name: "Добавить время" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Объект" })).toContainText(objectLabel);
+
   // Бот бригадира: объект среди кнопок дня, после дня вопрос о разделе
   await gasRole(page, "Бригадир");
   await open(page, "/gas/foreman");

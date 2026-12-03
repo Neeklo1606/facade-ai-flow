@@ -928,6 +928,15 @@ function BrigadesStep({
 
   return (
     <>
+      {options.brigades.length === 0 ? (
+        // Тупик без бригад (ADR-097): список пуст, назначать некого
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-body text-warn">
+          Бригад ещё нет: создайте бригаду и добавьте в неё людей, затем вернитесь к смете.
+          <Link to="/gas/brigades" className="underline underline-offset-2 focus-ring">
+            Создать бригаду
+          </Link>
+        </p>
+      ) : null}
       <Hint>
         Каждый раздел отчёта назначьте бригаде, которая его делает: бригадир увидит раздел в форме
         времени. Испытания назначьте той же бригаде, что и сталь: в отчёте это отдельная строка.
@@ -1064,6 +1073,8 @@ function CostStep({
   const actions = useGasEstimateActions();
   const actor = useGasActor();
   const object = useGasObjects().find((c) => c.object.id === objectId)?.object ?? null;
+  // Первое время после сметы (ADR-097): бригада первого назначенного раздела
+  const firstBrigade = useSectionAssignments(objectId)[0]?.brigadeId ?? null;
   const [busy, setBusy] = useState(false);
   const version = card.version;
   const confirmed = version.confirmedAt !== null;
@@ -1125,9 +1136,21 @@ function CostStep({
           Подтвердить смету
         </Button>
       ) : null}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {/* Следующий шаг пути: время бригады по этому объекту. Без него табель пуст */}
+        {confirmed && firstBrigade ? (
+          <Link
+            to="/gas/brigade"
+            search={{ brigade: firstBrigade, object: objectId }}
+            onClick={onDone}
+            className="inline-flex min-h-12 items-center justify-center rounded-control bg-flame px-4 text-body-strong text-on-flame focus-ring"
+            data-testid="estimate-flow-enter-time"
+          >
+            Внести первое время
+          </Link>
+        ) : null}
         <Button
-          variant={confirmed ? "primary" : "secondary"}
+          variant={confirmed && !firstBrigade ? "primary" : "secondary"}
           size="field"
           onClick={() => {
             onDone();

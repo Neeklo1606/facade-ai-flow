@@ -6,14 +6,18 @@
  * Есть назначенные разделы без записей — список раскрыт сразу, они первыми. Скрыт, когда ждать нечего.
  */
 import { Link } from "@tanstack/react-router";
-import { Clock } from "lucide-react";
+import { Clock, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { AwaitingTimeView } from "@/api/gas-ops";
+import { useGasActor, type AwaitingTimeView } from "@/api/gas-ops";
+import { gasScreen } from "@/lib/gas-ops/screens";
 import { plural } from "@/lib/format";
 
 export function AwaitingTime({ items }: { items: readonly AwaitingTimeView[] }) {
   const fresh = items.some((i) => i.sections.length > 0);
+  const actor = useGasActor();
+  // Внести время может тот, кому открыт экран «Бригадир»: менеджер и администратор
+  const canEnter = gasScreen("brigade").roles.includes(actor.role);
   const [open, setOpen] = useState<boolean | null>(null);
   if (items.length === 0) return null;
   const shown = open ?? fresh;
@@ -62,11 +66,26 @@ export function AwaitingTime({ items }: { items: readonly AwaitingTimeView[] }) 
                     {item.sections.length ? `, ${item.sections.join(", ")}` : ", по графику"}
                   </p>
                 </div>
-                <Button asChild variant="quiet" size="sm">
-                  <Link to="/gas/objects/$id" params={{ id: item.objectId }}>
-                    Открыть объект
-                  </Link>
-                </Button>
+                <span className="flex shrink-0 flex-wrap items-center gap-1">
+                  <Button asChild variant="quiet" size="sm">
+                    <Link to="/gas/objects/$id" params={{ id: item.objectId }}>
+                      Открыть объект
+                    </Link>
+                  </Button>
+                  {/* Следующий шаг сразу отсюда (ADR-097): форма бригадира на этой бригаде
+                      и объекте, без бота. Запись уйдёт в «Проверку», после «Принять» строка тут */}
+                  {canEnter ? (
+                    <Button asChild variant="secondary" size="sm">
+                      <Link
+                        to="/gas/brigade"
+                        search={{ brigade: item.brigadeId, object: item.objectId }}
+                      >
+                        <Plus aria-hidden />
+                        Внести время
+                      </Link>
+                    </Button>
+                  ) : null}
+                </span>
               </li>
             ))}
           </ul>

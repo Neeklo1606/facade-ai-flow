@@ -12,7 +12,7 @@
  * повтор с тем же ключом дубля не создаёт.
  */
 import { SENT_LABEL, isAutoAccepted, useGasViewBrigade } from "@/api/gas-ops";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Bot,
@@ -165,7 +165,9 @@ export function BrigadeToday() {
   // Менеджер и администратор смотрят ввод глазами бригады из справочника (ADR-069)
   const viewBrigade = useGasViewBrigade();
   const directory = useGasDirectory();
-  const [selectedBrigade, setSelectedBrigade] = useState<string | null>(null);
+  // Пришли кнопкой «Внести время» (ADR-097): бригада и объект из адреса
+  const search: { brigade?: string; object?: string } = useSearch({ strict: false });
+  const [selectedBrigade, setSelectedBrigade] = useState<string | null>(search.brigade ?? null);
   const field = useGasField(actor.role === "foreman" ? null : (selectedBrigade ?? viewBrigade));
   const actions = useGasActions();
   const network = useOffline();
@@ -216,7 +218,7 @@ export function BrigadeToday() {
   const startDraft = () => {
     setDraft({
       // Первым — объект из графика, по которому ещё нет записи
-      objectId: expected[0]?.id ?? field.todayObjects[0]?.id ?? null,
+      objectId: search.object ?? expected[0]?.id ?? field.todayObjects[0]?.id ?? null,
       day: field.today,
       timeText: "",
       start: null,
@@ -239,6 +241,15 @@ export function BrigadeToday() {
     setError(null);
     setStep("form");
   };
+
+  // Объект в адресе: форма открывается сразу на нём, один раз за заход
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    if (!search.object || openedFromLink.current || !field.brigade) return;
+    openedFromLink.current = true;
+    startDraft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.object, field.brigade]);
 
   /** «Как вчера»: тот же объект, время, перерыв и люди сегодня; сразу к проверке перед отправкой */
   const likeYesterday = () => {

@@ -461,6 +461,16 @@ export function useGasWeek(): {
   };
 }
 
+/**
+ * Подпись текущей недели данных «30.11 – 05.12.2026» (ADR-097). На рабочем контуре неделя идёт
+ * по календарю, а подпись бренда взята из демо-отчёта и показывала чужие даты
+ */
+export function useGasPeriodLabel(): string {
+  const { from, to } = useGasWeek();
+  const short = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+  return `${short(from)} – ${short(to)}.${to.slice(0, 4)}`;
+}
+
 /** Кто может войти: список ролей для переключателя на экране */
 export function useGasUsers(): { id: string; name: string; role: Role }[] {
   const data = useGasData();
@@ -841,6 +851,8 @@ export function useGasTabel(): {
 export interface AwaitingTimeView {
   key: string;
   objectId: string;
+  /** Для «Внести время» (ADR-097): форма бригадира открывается на этой бригаде и объекте */
+  brigadeId: string;
   objectLabel: string;
   brigadeLabel: string;
   sections: string[];
@@ -868,6 +880,7 @@ export function useGasAwaitingTime(): AwaitingTimeView[] {
     }).map((x) => ({
       key: `${x.brigadeId}|${x.objectId}`,
       objectId: x.objectId,
+      brigadeId: x.brigadeId,
       objectLabel: data.objects.find((o) => o.id === x.objectId)?.label ?? "Объект удалён",
       brigadeLabel: data.brigades.find((b) => b.id === x.brigadeId)?.name ?? "Бригада удалена",
       sections: x.sections,

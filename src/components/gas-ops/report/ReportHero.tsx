@@ -5,9 +5,8 @@
  * «Выгрузить Excel» вторичная 44: подпись меняется на «Готовлю файл...», ширина не прыгает.
  */
 import { Download } from "lucide-react";
-import { fmtHours, fmtRate, fmtRub, type ReportRow } from "@/api/gas-ops";
+import { fmtHours, fmtRate, fmtRub, useGasPeriodLabel, type ReportRow } from "@/api/gas-ops";
 import { Button } from "@/components/ui/button";
-import { useGasBrand } from "@/lib/gas-ops/contour";
 import { useMetricOrder } from "@/lib/gas-ops/report-view";
 import { plural } from "@/lib/format";
 import { hasValue, tripleText } from "./cell-text";
@@ -28,7 +27,7 @@ export function ReportHero({
   busy: boolean;
   onExport: () => void;
 }) {
-  const brand = useGasBrand();
+  const period = useGasPeriodLabel();
   const order = useMetricOrder();
   const week = total?.total ?? { amountRub: null, minutes: null, revenue: null };
   // Неизвестное не ноль (ADR-061, 10): нет значений — «не рассчитано», а не «0 ₽»
@@ -40,8 +39,7 @@ export function ReportHero({
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
           <h2 id="report-total" className="text-meta text-text-2">
-            Итог недели {brand.periodLabel} ·{" "}
-            {preliminary ? "предварительный" : "только подтверждённые"}
+            Итог недели {period} · {preliminary ? "предварительный" : "только подтверждённые"}
           </h2>
           <p className="mt-1 text-hero" data-testid="report-total-amount">
             {order === "time" ? hours : money}
