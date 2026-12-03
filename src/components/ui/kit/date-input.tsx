@@ -36,11 +36,11 @@ export function parseRuDate(text: string): string | null {
 
 const DateCalendar = lazy(() => import("./date-calendar"));
 
-function toDate(iso: string): Date | undefined {
+export function toDate(iso: string): Date | undefined {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : undefined;
 }
 
-function toIso(date: Date): string {
+export function toIso(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
@@ -148,6 +148,7 @@ export function DateInput({
           >
             <Suspense fallback={<div className="h-72 w-64" aria-busy="true" />}>
               <DateCalendar
+                mode="single"
                 selected={toDate(value)}
                 defaultMonth={toDate(value) ?? toDate(max ?? "") ?? new Date()}
                 onSelect={(date) => (date ? pick(toIso(date)) : undefined)}

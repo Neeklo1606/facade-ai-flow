@@ -4250,14 +4250,13 @@ main {
   padding: 10px 12px;
 }
 
-/* Сетка табеля в теме газа: выходные штриховкой, а не заливкой; уровни строк по весу */
+/*
+ * Сетка табеля в теме газа: уровни строк по весу. День без графика — ровный бледный фон
+ * (ADR-098): штриховка на всех пустых ячейках при пустом графике делала сетку рябой
+ */
 :root[data-skin="gas"] .gas-grid td[data-status="off"] {
-  background-color: transparent;
-  background-image: repeating-linear-gradient(
-    135deg,
-    transparent 0 6px,
-    color-mix(in oklab, var(--line) 45%, transparent) 6px 7px
-  );
+  background-color: color-mix(in oklab, var(--panel-2) 35%, transparent);
+  background-image: none;
 }
 :root[data-skin="gas"] .gas-grid tr[data-kind="group"] > * {
   background-color: color-mix(in oklab, var(--panel-2) 80%, var(--surface));
@@ -5769,4 +5768,18 @@ main {
 }
 .date-cal [data-outside] [data-day] {
   color: var(--ink-3);
+}
+/* Диапазон в календаре периода (ADR-098): края тёмные, середина мягкой полосой */
+.date-cal [data-day][data-range-middle="true"] {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.date-cal [data-day]:is([data-range-start="true"], [data-range-end="true"]) {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+/* Месяц и год списком: подпись как текст, без рамки браузерного списка */
+.date-cal .rdp-dropdown_root {
+  border-color: var(--line);
+  border-radius: var(--r-control);
 }
