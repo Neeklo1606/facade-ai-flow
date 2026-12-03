@@ -77,6 +77,7 @@ import { useIsClientContour } from "@/lib/gas-ops/contour";
 import { setMetricOrder, useMetricOrder } from "@/lib/gas-ops/report-view";
 import { recordShow } from "@/lib/gas-ops/show";
 import { plural } from "@/lib/format";
+import { searchText, useSearchPatch } from "@/lib/gas-ops/url-state";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -94,6 +95,11 @@ interface TabelSearch {
   tour?: string | undefined;
   /** Поиск при открытии: «Табель объекта» со страницы объекта (ADR-080) */
   q?: string | undefined;
+  /** Вид, группа, бригада и «только непроверенные» в адресе (ADR-096) */
+  view?: "people" | undefined;
+  group?: string | undefined;
+  brigade?: string | undefined;
+  draft?: true | undefined;
 }
 
 export const Route = createFileRoute("/gas/tabel")({
@@ -103,7 +109,11 @@ export const Route = createFileRoute("/gas/tabel")({
         ? search["highlight"]
         : undefined,
     tour: typeof search["tour"] === "string" ? search["tour"] : undefined,
-    q: typeof search["q"] === "string" && search["q"] ? search["q"] : undefined,
+    q: searchText(search["q"]),
+    view: search["view"] === "people" ? "people" : undefined,
+    group: searchText(search["group"]),
+    brigade: searchText(search["brigade"]),
+    draft: search["draft"] === true || search["draft"] === "true" ? true : undefined,
   }),
   head: () =>
     completePageHead(
@@ -146,7 +156,9 @@ function metricText(cell: TabelCell, metric: Metric): string {
 }
 
 function TabelPage() {
-  const { highlight = null, q } = Route.useSearch();
+  const params = Route.useSearch();
+  const { highlight = null, q } = params;
+  const patch = useSearchPatch();
   const actor = useGasActor();
   const tabel = useGasTabel();
   const awaiting = useGasAwaitingTime();
@@ -159,16 +171,38 @@ function TabelPage() {
   const phone = useMediaQuery("(max-width: 767px)", false);
   const order = useMetricOrder();
 
-  const [view, setView] = useState<View>("customer");
+  /*
+   * Вид таблицы кладёт шаг в историю: «Назад» возвращает прежний вид. Фильтры и поиск
+   * заменяют текущий шаг (ADR-096)
+   */
+  const view: View = params.view ?? "customer";
+  const setView = (next: View) => patch({ view: next === "people" ? "people" : undefined });
   const [metrics, setMetrics] = useState<Metric[]>(
     actor.canSeeMoney ? ["amount", "hours", "rate"] : ["hours", "man"],
   );
   const [density, setDensity] = useState<Density>("compact");
   const [fullscreen, setFullscreen] = useState(false);
-  const [search, setSearch] = useState(q ?? "");
-  const [groupId, setGroupId] = useState("all");
-  const [brigadeId, setBrigadeId] = useState("all");
-  const [onlyDraft, setOnlyDraft] = useState(false);
+  const [search, setSearchState] = useState(q ?? "");
+  const setSearch = (value: string) => {
+    setSearchState(value);
+    patch({ q: value.trim() ? value : undefined }, { replace: true });
+  };
+  useEffect(
+    () =>
+      setSearchState((current) =>
+        (current.trim() ? current : undefined) === q ? current : (q ?? ""),
+      ),
+    [q],
+  );
+  const groupId = params.group ?? "all";
+  const brigadeId = params.brigade ?? "all";
+  const onlyDraft = params.draft === true;
+  const setGroupId = (value: string) =>
+    patch({ group: value === "all" ? undefined : value }, { replace: true });
+  const setBrigadeId = (value: string) =>
+    patch({ brigade: value === "all" ? undefined : value }, { replace: true });
+  const setOnlyDraft = (value: boolean) =>
+    patch({ draft: value ? true : undefined }, { replace: true });
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [labelWidthDesk, setLabelWidthDesk] = useState(LABEL_WIDTH);
   const [labelWidthPhone, setLabelWidthPhone] = useState(LABEL_WIDTH_PHONE);
@@ -465,11 +499,8 @@ function TabelPage() {
   };
 
   const activeCount = Number(groupId !== "all") + Number(brigadeId !== "all") + Number(onlyDraft);
-  const resetFilters = () => {
-    setGroupId("all");
-    setBrigadeId("all");
-    setOnlyDraft(false);
-  };
+  const resetFilters = () =>
+    patch({ group: undefined, brigade: undefined, draft: undefined }, { replace: true });
   const shownRows = visible.filter((r) => r.kind === "address").length;
   const exportMenu = (wide: boolean, icon = false) => (
     <ExportMenu
