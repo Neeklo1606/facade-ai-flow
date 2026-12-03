@@ -113,14 +113,14 @@ function ForemanPage() {
     >
       <div className="flex min-h-0 flex-1 flex-col lg:flex-none">
         {!isForeman ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 bg-surface-2 px-4 py-1.5 text-meta text-text-2 lg:mb-3 lg:rounded-full">
+          <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-center gap-2 bg-surface-2 px-4 py-1.5 text-meta text-text-2 lg:mb-3 lg:rounded-full">
             <Eye className="size-4" aria-hidden />
             <span>Так выглядит бот бригадира</span>
-            <label className="flex items-center gap-1.5">
+            <label className="flex min-w-0 max-w-full items-center gap-1.5">
               <span>за бригаду</span>
               <select
                 aria-label="Бригада, за которую вносится время"
-                className="min-h-9 rounded-control border border-line bg-surface-1 px-2 text-meta-strong text-text focus-ring"
+                className="min-h-9 min-w-0 max-w-full truncate rounded-control border border-line bg-surface-1 px-2 text-meta-strong text-text focus-ring"
                 value={brigadeId}
                 onChange={(event) => setPickedBrigade(event.target.value)}
               >
