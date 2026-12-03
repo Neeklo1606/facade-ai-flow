@@ -45,6 +45,8 @@ export const gasCreateEntryInput = z
     clientKey: z.string().max(200).nullable().optional(),
     channel: z.enum(["web", "bot", "manager", "import"]).optional(),
     note: z.string().max(2000).nullable().optional(),
+    /** Раздел сметы (ADR-078, ADR-094): без него строгая схема отвечала 400 на объекте с разделами */
+    sectionKey: z.string().max(200).nullable().optional(),
   })
   .strict();
 
@@ -57,6 +59,7 @@ export const gasUpdateEntryInput = z
     objectId: id.optional(),
     day: day.optional(),
     headcount: z.number().int().min(1).nullable().optional(),
+    sectionKey: z.string().max(200).nullable().optional(),
     comment: z.string().max(2000).optional(),
   })
   .strict();

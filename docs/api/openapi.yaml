@@ -1115,6 +1115,11 @@ components:
             - type: "string"
               maxLength: 2000
             - type: "null"
+        sectionKey:
+          anyOf:
+            - type: "string"
+              maxLength: 200
+            - type: "null"
       required:
         - "day"
         - "brigadeId"
@@ -1153,6 +1158,11 @@ components:
           anyOf:
             - type: "integer"
               minimum: 1
+            - type: "null"
+        sectionKey:
+          anyOf:
+            - type: "string"
+              maxLength: 200
             - type: "null"
         comment:
           type: "string"
