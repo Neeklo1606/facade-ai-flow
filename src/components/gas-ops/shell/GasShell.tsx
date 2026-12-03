@@ -11,6 +11,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { WindowsProvider } from "../windows/windows";
 import {
+  BookOpen,
   ChevronDown,
   ChevronLeft,
   ChevronsLeft,
@@ -75,6 +76,7 @@ import {
 import { setGasContour } from "@/lib/gas-ops/use-gas-ops";
 import {
   FOREMAN_TAB_LABEL,
+  GAS_GROUP_LABEL,
   GAS_NAV_LABEL,
   HELP_SCREENS,
   OUT_OF_SCOPE_LABEL,
@@ -287,6 +289,26 @@ function useFirstTour(role: Role, screenKey: GasScreenKey) {
   }, [role, screenKey]);
 }
 
+/**
+ * Цель подсветки: элемент `data-tour`, либо `text:<надпись>` (инструкция, ADR-096): видимая
+ * кнопка, ссылка, вкладка или заголовок экрана, чья надпись начинается с этих слов
+ */
+function findTourTarget(tour: string): Element | null {
+  if (!tour.startsWith("text:")) return document.querySelector(`[data-tour="${CSS.escape(tour)}"]`);
+  const text = tour.slice(5).trim();
+  if (!text) return null;
+  const nodes = document.querySelectorAll(
+    "#gas-main button, #gas-main a, #gas-main [role='tab'], #gas-main h2, #gas-main h3",
+  );
+  return (
+    [...nodes].find(
+      (node) =>
+        (node as HTMLElement).offsetParent !== null &&
+        (node.textContent ?? "").trim().startsWith(text),
+    ) ?? null
+  );
+}
+
 function useTourHighlight() {
   const tour = useRouterState({
     select: (s) => (s.location.search as Record<string, unknown>)["tour"],
@@ -297,7 +319,7 @@ function useTourHighlight() {
     let done = false;
     const started = Date.now();
     const timer = window.setInterval(() => {
-      element = document.querySelector(`[data-tour="${CSS.escape(tour)}"]`);
+      element = findTourTarget(tour);
       if (!element && Date.now() - started < 3000) return;
       window.clearInterval(timer);
       if (!element || done) return;
@@ -455,6 +477,11 @@ function GasSideNav({ pathname }: { pathname: string }) {
           })}
         </div>
       ))}
+      {/*
+       * «Инструкция» у каждой роли (ADR-096): шаги со снимками и маршрут показа. Отдельной
+       * группой «Помощь» под разделами роли, а не пунктом работы
+       */}
+      <GuideNavItem pathname={pathname} collapsed={collapsed} />
       {/* Граница договора газового заказчика один раз, в его личном контуре (D09, ADR-061) */}
       {client && !collapsed ? (
         <p className="mt-auto px-2.5 pt-4 type-small text-ink-3">
@@ -482,6 +509,43 @@ function GasSideNav({ pathname }: { pathname: string }) {
         )}
       </button>
     </nav>
+  );
+}
+
+/** Пункт «Инструкция» левого меню: открывает вкладку своей роли */
+function GuideNavItem({ pathname, collapsed }: { pathname: string; collapsed: boolean }) {
+  const guide = gasScreen("guide");
+  const Icon = SCREEN_ICON.guide;
+  const link = (
+    <Link
+      to="/gas/guide"
+      aria-current={pathname.replace(/\/+$/, "") === guide.to ? "page" : undefined}
+      aria-label={collapsed ? guide.title : undefined}
+      data-tour="nav-guide"
+      className={cn("gas-nav-item focus-ring", collapsed && "justify-center px-0")}
+    >
+      <Icon strokeWidth={1.75} aria-hidden />
+      {collapsed ? null : <span className="min-w-0 flex-1 truncate">{guide.title}</span>}
+    </Link>
+  );
+  return (
+    <div className="flex flex-col gap-0.5">
+      {collapsed ? (
+        <span aria-hidden className="mx-2 mt-3 mb-1 border-t border-line" />
+      ) : (
+        <p className="gas-nav-label">{GAS_GROUP_LABEL.help}</p>
+      )}
+      {collapsed ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{link}</TooltipTrigger>
+          <TooltipContent side="right" sideOffset={8}>
+            {guide.title}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        link
+      )}
+    </div>
   );
 }
 
@@ -1046,11 +1110,14 @@ function ProfileBody({ onDone, withNav = false }: { onDone: () => void; withNav?
           ))}
         </nav>
       ) : null}
-      {withNav ? (
-        <div className="border-t border-line pt-1">
-          <TourButton onDone={onDone} />
-        </div>
-      ) : null}
+      {/* «Инструкция» в меню каждой роли (ADR-096): у бригадира и прораба меню это профиль */}
+      <div className="border-t border-line pt-1">
+        <Link to="/gas/guide" onClick={onDone} className={row}>
+          <BookOpen className="size-4 text-ink-3" aria-hidden />
+          Инструкция
+        </Link>
+        {withNav ? <TourButton onDone={onDone} /> : null}
+      </div>
       <div className="border-t border-line px-3 pt-3 pb-1">
         <p className="mb-2 type-small text-ink-3">Тема</p>
         <div

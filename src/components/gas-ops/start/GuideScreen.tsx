@@ -1,192 +1,38 @@
 /**
- * Инструкция контура газа (ADR-044, F2, п. 3). Вкладки по ролям капсулами, шаги действием,
- * у каждого шага «Показать на экране»: переход на экран с `?tour=<цель>`, оболочка подсвечивает
- * элемент `data-tour` 4 секунды. Если шаг другой роли, роль меняется без перехода на её экран.
+ * Инструкция контура газа (ADR-044, F2, п. 3; ADR-096). Вкладки: «Показ клиенту», семь ролей
+ * демо и «Как считается». Шаг тремя строками: что сделать, куда нажать, что получится; рядом
+ * снимок экрана демо и «Открыть этот экран»: переход на экран с `?tour=<цель>`, оболочка
+ * подсвечивает элемент `data-tour` 4 секунды. Шаг другой роли сначала меняет роль.
+ *
+ * Чек-листы Checklist Design: Onboarding (сколько шагов и где вы, первое действие, «Начать
+ * показ»), Tabs (подписи одним словом, вкладка в адресе) и Empty State (снимка нет: подпись
+ * вместо пустой рамки).
  *
  * Печать: все вкладки подряд, без оболочки и кнопок, тёмным по белому в любой теме.
  */
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, Download } from "lucide-react";
-import { useMemo } from "react";
-import { ROLE_LABEL, fmtHours, fmtRate, fmtRub, useGasActor, type Role } from "@/api/gas-ops";
+import { ArrowUpRight, CornerDownLeft, Download, ImageOff, Play } from "lucide-react";
+import { useMemo, useState, type MouseEvent } from "react";
+import { fmtHours, fmtRate, fmtRub, useGasActor, type Role } from "@/api/gas-ops";
 import { useRoleSwitch } from "@/components/gas-ops/shell/use-role-switch";
+import { ScreenActions } from "@/components/gas-ops/shell/screen-header";
+import { Button } from "@/components/ui/button";
+import { demoShow } from "@/api/config";
+import { workingContour } from "@/lib/cabinet";
 import { useGasBrand, useGasContour } from "@/lib/gas-ops/contour";
-import { ROLE_ABOUT, ROLE_HOME, gasScreen, roleInitial } from "@/lib/gas-ops/screens";
+import { FROZEN_ROLES, GAS_ONLY_KEY, gasOnlyEnabled } from "@/lib/gas-ops/gas-only";
+import {
+  GUIDE_SECTIONS,
+  GUIDE_SHOT_SIZE,
+  guideShot,
+  type GuideSection,
+  type GuideStep,
+} from "@/lib/gas-ops/guide-steps";
+import { gasScreenOf, roleInitial, screensFor } from "@/lib/gas-ops/screens";
+import { startTour } from "@/lib/gas-ops/tour";
 import { calcExample, calcSampleOf } from "@/lib/gas-ops/start-examples";
 import { cn } from "@/lib/utils";
-import { GUIDE_TABS, type GuideTab } from "./guide-tabs";
-
-interface GuideStep {
-  title: string;
-  text: string;
-  to: string;
-  /** Цель подсветки: строка или выбор между пунктом сайдбара и нижней панелью */
-  tour: string | { desktop: string; mobile: string };
-}
-
-const nav = (screen: string) => ({ desktop: `nav-${screen}`, mobile: `tab-${screen}` });
-
-const ROLE_STEPS: Record<Exclude<GuideTab, "calc">, { role: Role; steps: GuideStep[] }> = {
-  foreman: {
-    role: "foreman",
-    steps: [
-      {
-        title: "Откройте бота",
-        text: "Бот MAX открывается как чат: сообщения бота и кнопки под ними, без меню.",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-      {
-        title: "Нажмите «Внести время»",
-        text: "Бот начнёт новую запись и спросит объект.",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-      {
-        title: "Выберите объект из списка на сегодня",
-        text: "Бот показывает только объекты, назначенные вашей бригаде. Другой объект ищется поиском по разрешённым.",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-      {
-        title: "Выберите день",
-        text: "Обычно это сегодня. День записи видно в сводке до отправки.",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-      {
-        title: "Выберите начало и окончание",
-        text: "Время выбирается кнопками. Если окно занято другой записью бригады, бот скажет об этом сразу.",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-      {
-        title: "Выберите перерыв",
-        text: "Перерыв вычитается из смены. Без перерыва нажмите «0 мин».",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-      {
-        title: "Проверьте минуты и нажмите «Отправить»",
-        text: "В сводке стоят объект, день, время и минуты. После отправки придёт номер записи.",
-        to: "/gas/foreman",
-        tour: "bot-send",
-      },
-      {
-        title: "Посмотрите статус и исправьте до проверки",
-        text: "Мои записи показывают статус каждой. Пока запись ожидает проверки, её можно исправить.",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-      {
-        title: "Если бот пишет о пересечении",
-        text: "Время совпало с другой записью бригады. Нажмите «Изменить время» и выберите свободное окно.",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-      {
-        title: "Несколько адресов за день",
-        text: "На каждый адрес отдельная запись: бот предложит внести следующую после отправки.",
-        to: "/gas/foreman",
-        tour: "bot",
-      },
-    ],
-  },
-  manager: {
-    role: "manager",
-    steps: [
-      {
-        title: "Откройте проверку",
-        text: "В меню пункт «Проверка». Там все записи бригадиров, которые ждут решения.",
-        to: "/gas/moderation",
-        tour: nav("moderation"),
-      },
-      {
-        title: "Начните с группы «Требуют внимания»",
-        text: "Наверху записи с замечаниями. Ниже записи без замечаний.",
-        to: "/gas/moderation",
-        tour: nav("moderation"),
-      },
-      {
-        title: "Прочитайте метки",
-        text: "Красная блокирует подтверждение: пересечение по времени. Янтарная требует решения: возможный дубль, нет суммы. Серая сообщает: Факт или Демо.",
-        to: "/gas/moderation",
-        tour: nav("moderation"),
-      },
-      {
-        title: "Подтвердите запись",
-        text: "Откройте запись, сверьте время, минуты и сумму, нажмите «Подтвердить».",
-        to: "/gas/moderation",
-        tour: "review-confirm",
-      },
-      {
-        title: "Отклоните с причиной",
-        text: "«Отклонить» просит причину: бригадир увидит её в боте.",
-        to: "/gas/moderation",
-        tour: "review-confirm",
-      },
-      {
-        title: "Исправьте с комментарием",
-        text: "Время или объект можно поправить. Комментарий обязателен, правка попадёт в историю записи.",
-        to: "/gas/moderation",
-        tour: "review-confirm",
-      },
-      {
-        title: "Верните на уточнение",
-        text: "Если не хватает данных, запись уходит бригадиру со статусом «Требует уточнения».",
-        to: "/gas/moderation",
-        tour: "review-confirm",
-      },
-      {
-        title: "Подтвердите пачкой записи без замечаний",
-        text: "Одна кнопка над группой «Без замечаний» подтверждает их все.",
-        to: "/gas/moderation",
-        tour: "review-confirm",
-      },
-      {
-        title: "Найдите результат в отчёте",
-        text: "Подтверждённая запись сразу появляется в недельном отчёте в строке своего объекта.",
-        to: "/gas/tabel",
-        tour: "report-row",
-      },
-    ],
-  },
-  director: {
-    role: "director",
-    steps: [
-      {
-        title: "Откройте отчёт",
-        text: "Пункт «Отчёт»: неделя по дням, группам, бригадам и адресам.",
-        to: "/gas/tabel",
-        tour: nav("reports"),
-      },
-      {
-        title: "Переключите «Формат заказчика» и «Аналитика»",
-        text: "Формат заказчика повторяет ваш Excel. Аналитика показывает те же записи плоской таблицей.",
-        to: "/gas/tabel",
-        tour: "report-row",
-      },
-      {
-        title: "Выберите «только подтверждённые» или «предварительный»",
-        text: "Предварительный добавляет записи, которые ещё ждут проверки. В выгрузку идёт выбранный вариант.",
-        to: "/gas/tabel",
-        tour: "report-row",
-      },
-      {
-        title: "Выгрузите Excel",
-        text: "Кнопка «Выгрузить Excel» скачает файл в структуре вашего отчёта с листом «Как считалось».",
-        to: "/gas/tabel",
-        tour: "export",
-      },
-      {
-        title: "Что значит «нет суммы»",
-        text: "У объекта нет подтверждённой стоимости работ. Часы учтены, доходность не считается, пока сумму не утвердят.",
-        to: "/gas/tabel",
-        tour: "report-row",
-      },
-    ],
-  },
-};
+import { defaultGuideTab, guideTabsFor, type GuideTab } from "./guide-tabs";
 
 const SHOW_STYLE = `
 @media print {
@@ -203,12 +49,31 @@ const SHOW_STYLE = `
 }
 `;
 
-export function GuideScreen({ tab, onTab }: { tab: GuideTab; onTab: (tab: GuideTab) => void }) {
+export function GuideScreen({
+  tab: chosen,
+  onTab,
+}: {
+  tab: GuideTab | undefined;
+  onTab: (tab: GuideTab) => void;
+}) {
   const brand = useGasBrand();
+  const actor = useGasActor();
+  const contour = useGasContour().kind;
+  /*
+   * Снабжение, ПТО и прораб: в публичном демо их вкладки есть всегда, экран откроется на эту
+   * сессию, как плитка на /demo. У заказчика под флагом газового контура их нет вовсе
+   */
+  const tabs = guideTabsFor({
+    show: demoShow,
+    frozenRoles: !workingContour && (contour === "public" || !gasOnlyEnabled()),
+  });
+  const tab =
+    chosen && tabs.some((t) => t.key === chosen) ? chosen : defaultGuideTab(actor.role, tabs);
+  const sections = GUIDE_SECTIONS.filter((section) => tabs.some((t) => t.key === section.tab));
+
   return (
     <div className="gas-guide flex flex-col gap-6">
       <style>{SHOW_STYLE}</style>
-      <div className="print:hidden"></div>
 
       <div className="hidden print:block">
         <p className="text-title">Инструкция: {brand.product}</p>
@@ -217,51 +82,47 @@ export function GuideScreen({ tab, onTab }: { tab: GuideTab; onTab: (tab: GuideT
         </p>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
-        <div className="-mx-gutter overflow-x-auto px-gutter pb-1 sm:mx-0 sm:px-0">
-          <div role="tablist" aria-label="Роли инструкции" className="seg">
-            {GUIDE_TABS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                role="tab"
-                id={`guide-tab-${item.key}`}
-                aria-controls={`guide-panel-${item.key}`}
-                aria-selected={tab === item.key}
-                onClick={() => onTab(item.key)}
-                className="seg-item focus-ring min-h-11"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="text-body-strong inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-control border border-line-2 bg-surface px-5 font-medium focus-ring press sm:self-auto"
-        >
-          <Download className="size-4" aria-hidden />
+      {/* PDF вторичным действием в шапке экрана: строка вкладок целиком под роли */}
+      <ScreenActions>
+        <Button variant="outline" onClick={() => window.print()} className="print:hidden">
+          <Download aria-hidden />
           Сохранить инструкцию в PDF
-        </button>
+        </Button>
+      </ScreenActions>
+
+      <div className="-mx-gutter min-w-0 overflow-x-auto px-gutter pb-1 lg:mx-0 lg:px-0 print:hidden">
+        <div role="tablist" aria-label="Роли инструкции" className="seg">
+          {tabs.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              id={`guide-tab-${item.key}`}
+              aria-controls={`guide-panel-${item.key}`}
+              aria-selected={tab === item.key}
+              onClick={() => onTab(item.key)}
+              className="seg-item focus-ring min-h-11 whitespace-nowrap"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {(["foreman", "manager", "director"] as const).map((key) => (
+      {sections.map((section) => (
         <section
-          key={key}
+          key={section.tab}
           role="tabpanel"
-          id={`guide-panel-${key}`}
-          aria-labelledby={`guide-tab-${key}`}
+          id={`guide-panel-${section.tab}`}
+          aria-labelledby={`guide-tab-${section.tab}`}
           className={cn(
-            tab === key ? "block" : "hidden",
+            tab === section.tab ? "block" : "hidden",
             "print:block print:break-before-page first-of-type:print:break-before-auto",
           )}
         >
-          <h2 className="text-heading mb-4 hidden print:block">
-            {GUIDE_TABS.find((t) => t.key === key)?.label}
-          </h2>
-          <RoleIntro role={ROLE_STEPS[key].role} count={ROLE_STEPS[key].steps.length} />
-          <RoleSteps role={ROLE_STEPS[key].role} steps={ROLE_STEPS[key].steps} />
+          <h2 className="text-heading mb-4 hidden print:block">{section.label}</h2>
+          <SectionIntro section={section} />
+          <GuideSteps section={section} />
         </section>
       ))}
 
@@ -278,70 +139,183 @@ export function GuideScreen({ tab, onTab }: { tab: GuideTab; onTab: (tab: GuideT
   );
 }
 
-/** Кто это и куда попадёт: одна строка над шагами роли */
-function RoleIntro({ role, count }: { role: Role; count: number }) {
+/** Кто это, сколько шагов и, у показа, запуск тура: одна строка над шагами */
+function SectionIntro({ section }: { section: GuideSection }) {
+  const role: Role | null = section.tab === "show" ? null : (section.tab as Role);
   return (
-    <div className="mb-4 flex items-center gap-4 px-1">
-      <span
-        aria-hidden
-        className="text-heading grid size-12 shrink-0 place-items-center rounded-full bg-pill text-pill-text print:hidden"
-      >
-        {roleInitial(role)}
-      </span>
-      <p className="text-body min-w-0 text-text-2">
-        <span className="font-semibold text-text">{ROLE_LABEL[role]}.</span> {ROLE_ABOUT[role]}{" "}
-        <span className="text-text-3">
-          {count} шагов, экран «{gasScreen(ROLE_HOME[role]).title}».
+    <div className="mb-4 flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center gap-4">
+        <span
+          aria-hidden
+          className="text-heading grid size-12 shrink-0 place-items-center rounded-full bg-pill text-pill-text print:hidden"
+        >
+          {role ? roleInitial(role) : <Play className="size-5" />}
         </span>
-      </p>
+        <p className="text-body min-w-0 text-text-2">
+          <span className="font-semibold text-text">{section.label}.</span> {section.intro}{" "}
+          <span className="text-text-3">Шагов: {section.steps.length}.</span>
+        </p>
+      </div>
+      {section.tab === "show" ? (
+        <Button
+          variant="outline"
+          onClick={() => startTour("show")}
+          className="shrink-0 self-start sm:self-auto print:hidden"
+        >
+          <Play aria-hidden />
+          Показать за 3 минуты туром
+        </Button>
+      ) : null}
     </div>
   );
 }
 
-function RoleSteps({ role, steps }: { role: Role; steps: GuideStep[] }) {
+/** Адрес шага с подсветкой цели под ширину экрана */
+function stepHref(step: GuideStep, desktop: boolean) {
+  // Без `data-tour` подсвечивается кнопка из «куда нажать» по надписи
+  const target = !step.tour
+    ? step.spot
+      ? `text:${step.spot}`
+      : null
+    : typeof step.tour === "string"
+      ? step.tour
+      : desktop
+        ? step.tour.desktop
+        : step.tour.mobile;
+  if (!target) return step.to;
+  return `${step.to}${step.to.includes("?") ? "&" : "?"}tour=${encodeURIComponent(target)}`;
+}
+
+function GuideSteps({ section }: { section: GuideSection }) {
   const actor = useGasActor();
+  const contour = useGasContour().kind;
   const switchRole = useRoleSwitch();
   const navigate = useNavigate();
+  const allowed = new Set(screensFor(actor.role, contour).map((screen) => screen.to));
 
-  const show = async (step: GuideStep) => {
+  /** Экран можно открыть: свой, или в демо через смену роли */
+  const canOpen = (step: GuideStep) => !workingContour || allowed.has(step.to);
+
+  const open = async (event: MouseEvent<HTMLAnchorElement>, step: GuideStep) => {
+    // Ctrl/Cmd и средняя кнопка: новая вкладка браузера, как у обычной ссылки
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
     const desktop = window.matchMedia("(min-width: 1024px)").matches;
-    const target =
-      typeof step.tour === "string" ? step.tour : desktop ? step.tour.desktop : step.tour.mobile;
-    if (actor.role !== role) {
-      const ok = await switchRole(role, { stay: true });
+    if (actor.role !== step.role && !workingContour) {
+      // Снабжение, ПТО и прораб открываются на эту сессию вкладки, как плитки /demo (ADR-067)
+      if (FROZEN_ROLES.includes(step.role)) {
+        try {
+          window.sessionStorage.setItem(GAS_ONLY_KEY, "0");
+        } catch {
+          // Приватный режим: роль не сменится, экран откроется своей ролью
+        }
+      }
+      const ok = await switchRole(step.role, { stay: true });
       if (!ok) return;
     }
-    await navigate({ href: `${step.to}?tour=${encodeURIComponent(target)}` });
+    await navigate({ href: stepHref(step, desktop) });
   };
 
   return (
     <ol className="flex flex-col gap-3">
-      {steps.map((step, index) => (
+      {section.steps.map((step, index) => (
         <li
-          key={step.title}
-          className="gas-guide-step card-v3 flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5 print:shadow-none"
+          key={step.id}
+          className="gas-guide-step card-v3 grid gap-4 p-4 sm:p-5 lg:grid-cols-2 lg:gap-6 print:shadow-none"
         >
-          <span className="flex min-w-0 flex-1 gap-4">
-            <span className="text-body-strong tnum grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 font-semibold text-text-2">
-              {index + 1}
-            </span>
-            <span className="min-w-0">
-              <span className="text-body-strong block font-semibold">{step.title}</span>
-              <span className="text-body mt-1 block text-text-2">{step.text}</span>
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={() => void show(step)}
-            data-testid="guide-show"
-            className="text-body-strong ms-[52px] inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-control border border-line-2 bg-surface px-4 font-medium text-text focus-ring press sm:ms-auto sm:self-auto print:hidden"
-          >
-            Показать на экране
-            <ArrowUpRight className="size-4" aria-hidden />
-          </button>
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex items-start gap-3">
+              <span
+                aria-label={`Шаг ${index + 1} из ${section.steps.length}`}
+                className="text-body-strong tnum grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 font-semibold text-text-2"
+              >
+                {index + 1}
+              </span>
+              <h3 className="text-heading min-w-0 pt-1">{step.title}</h3>
+            </div>
+            <dl className="text-body flex flex-col gap-2">
+              <div>
+                <dt className="text-meta text-text-3">Куда нажать</dt>
+                <dd className="text-text">{step.where}</dd>
+              </div>
+              <div>
+                <dt className="text-meta text-text-3">Что получится</dt>
+                <dd className="text-text-2">{step.result}</dd>
+              </div>
+              {step.back ? (
+                <div className="rounded-control bg-surface-2 px-3 py-2">
+                  <dt className="text-meta flex items-center gap-1.5 text-text-3">
+                    <CornerDownLeft className="size-3.5" aria-hidden />
+                    Как вернуться к записи
+                  </dt>
+                  <dd className="text-text-2">{step.back}</dd>
+                </div>
+              ) : null}
+            </dl>
+            <p className="text-meta text-text-3">
+              {section.tab === "show" ? `Роль: ${roleLabel(step.role)}. ` : ""}Экран «
+              {gasScreenOf(step.to.split("?")[0] ?? step.to).title}».
+            </p>
+            {canOpen(step) ? (
+              <Button variant="outline" asChild className="self-start print:hidden">
+                <a
+                  href={stepHref(step, true)}
+                  data-testid="guide-show"
+                  onClick={(event) => void open(event, step)}
+                >
+                  Открыть этот экран
+                  <ArrowUpRight aria-hidden />
+                </a>
+              </Button>
+            ) : null}
+          </div>
+          <StepShot step={step} />
         </li>
       ))}
     </ol>
+  );
+}
+
+const roleLabel = (role: Role) =>
+  GUIDE_SECTIONS.find((section) => section.tab === role)?.label.toLowerCase() ?? role;
+
+/** Снимок экрана демо. Нет файла: подпись вместо пустой рамки (чек-лист Empty State) */
+function StepShot({ step }: { step: GuideStep }) {
+  const [failed, setFailed] = useState(false);
+  const size = step.phone ? GUIDE_SHOT_SIZE.phone : GUIDE_SHOT_SIZE.desktop;
+  const src = guideShot(step);
+  return (
+    <figure
+      className={cn(
+        "min-w-0 self-start",
+        step.phone ? "mx-auto w-full max-w-60 lg:mx-0 lg:justify-self-center" : "w-full",
+      )}
+    >
+      {failed ? (
+        <div className="grid aspect-video place-items-center rounded-control border border-dashed border-line-2 p-4 text-center">
+          <span className="text-meta flex flex-col items-center gap-2 text-text-3">
+            <ImageOff className="size-5" aria-hidden />
+            Снимок экрана не загрузился. Откройте экран кнопкой рядом.
+          </span>
+        </div>
+      ) : (
+        <a href={src} target="_blank" rel="noreferrer" className="block focus-ring rounded-control">
+          <img
+            src={src}
+            alt={`Снимок экрана: ${step.title}`}
+            width={size.width}
+            height={size.height}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailed(true)}
+            className="h-auto w-full rounded-control border border-line bg-surface-2"
+          />
+        </a>
+      )}
+      <figcaption className="text-meta mt-1.5 text-text-3">
+        Снимок демо. Нажмите, чтобы открыть крупно.
+      </figcaption>
+    </figure>
   );
 }
 

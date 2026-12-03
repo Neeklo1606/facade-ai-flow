@@ -57,6 +57,7 @@ import {
   useGasReviewSelection,
 } from "@/api/gas-review-selection";
 import { plural } from "@/lib/format";
+import { searchDate, searchOneOf, searchText, useSearchPatch } from "@/lib/gas-ops/url-state";
 import { toast, toastUndo } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useBottomLayer } from "@/lib/ui/bottom-layers";
@@ -69,15 +70,36 @@ import { useBottomLayer } from "@/lib/ui/bottom-layers";
 type Tab = Extract<EntryStatus, "pending" | "clarify" | "confirmed"> | "all";
 type KindFilter = InfoKind | "clean" | "all";
 
+/**
+ * Адрес «Проверки» (ADR-096): вкладка статуса, фильтры, период, поиск и открытая запись.
+ * «Назад» браузера закрывает открытую запись и возвращает прежнюю вкладку
+ */
 interface ModerationSearch {
   open?: string | undefined;
   tour?: string | undefined;
+  tab?: Tab | undefined;
+  kind?: KindFilter | undefined;
+  brigade?: string | undefined;
+  object?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  q?: string | undefined;
 }
+
+const TAB_KEYS: readonly Tab[] = ["pending", "clarify", "confirmed", "all"];
+const KIND_KEYS: readonly KindFilter[] = ["error", "suspicion", "finance", "clean", "all"];
 
 export const Route = createFileRoute("/gas/moderation")({
   validateSearch: (search: Record<string, unknown>): ModerationSearch => ({
-    open: typeof search["open"] === "string" && search["open"] ? search["open"] : undefined,
-    tour: typeof search["tour"] === "string" && search["tour"] ? search["tour"] : undefined,
+    open: searchText(search["open"]),
+    tour: searchText(search["tour"]),
+    tab: searchOneOf(search["tab"], TAB_KEYS),
+    kind: searchOneOf(search["kind"], KIND_KEYS),
+    brigade: searchText(search["brigade"]),
+    object: searchText(search["object"]),
+    from: searchDate(search["from"]),
+    to: searchDate(search["to"]),
+    q: searchText(search["q"]),
   }),
   head: () =>
     completePageHead(
@@ -124,8 +146,6 @@ function ModerationPage() {
   const week = useGasWeek();
   const actions = useGasActions();
   const confirmSelection = useGasReviewSelection();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const bulkLock = useRef(false);
@@ -133,16 +153,61 @@ function ModerationPage() {
   const [periodOpen, setPeriodOpen] = useState(false);
   const floatingBottom = useFloatingBottom();
   const directory = useGasDirectory();
-  const { open: openParam } = Route.useSearch();
+  const params = Route.useSearch();
+  const patch = useSearchPatch();
+  const openParam = params.open;
 
-  const [tab, setTab] = useState<Tab>("pending");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  /*
+   * Вкладка, фильтры, период, поиск и открытая запись живут в адресе (ADR-096). Вкладка и
+   * открытие записи кладут шаг в историю, фильтры и поиск заменяют текущий
+   */
+  const tab: Tab = params.tab ?? "pending";
+  const objectId = params.object ?? "all";
+  const brigadeId = params.brigade ?? "all";
+  const kind: KindFilter = params.kind ?? "all";
+  const from = params.from ?? "";
+  const to = params.to ?? "";
+  const [searchDraft, setSearchDraft] = useState<string | null>(null);
+  const search = searchDraft ?? params.q ?? "";
+  const filter = (key: string, value: string) =>
+    patch({ [key]: value === "all" ? undefined : value, open: undefined }, { replace: true });
+  const setKind = (value: KindFilter) => filter("kind", value);
+  const setBrigadeId = (value: string) => filter("brigade", value);
+  const setObjectId = (value: string) => filter("object", value);
+  const setFrom = (value: string) => patch({ from: value || undefined }, { replace: true });
+  const setTo = (value: string) => patch({ to: value || undefined }, { replace: true });
+  const setSearch = (value: string) => {
+    setSearchDraft(value);
+    patch({ q: value.trim() ? value : undefined }, { replace: true });
+  };
+  // Адрес сменился «Назад» или ссылкой: поле поиска берёт значение из адреса
+  useEffect(
+    () =>
+      setSearchDraft((draft) =>
+        draft !== null && (draft.trim() ? draft : undefined) === params.q ? draft : null,
+      ),
+    [params.q],
+  );
+  const setPeriod = (nextFrom: string, nextTo: string) =>
+    patch({ from: nextFrom || undefined, to: nextTo || undefined }, { replace: true });
+
+  const [selected, setSelected] = useState<string | null>(openParam ?? null);
+  const sheetOpen = !!openParam;
+  /** Открыть запись: шаг истории, «Назад» её закроет. J/K и следующая после решения заменяют */
+  const showEntry = useCallback(
+    (id: string | null, replace = false) => {
+      if (id) setSelected(id);
+      patch({ open: id ?? undefined }, { replace });
+    },
+    [patch],
+  );
+  const setSheetOpen = (open: boolean) => {
+    if (!open) showEntry(null);
+  };
+  useEffect(() => {
+    if (openParam) setSelected(openParam);
+  }, [openParam]);
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [objectId, setObjectId] = useState("all");
-  const [brigadeId, setBrigadeId] = useState("all");
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [search, setSearch] = useState("");
 
   const counts = useGasQueueCounts();
   const rows = useGasQueue(tab);
@@ -225,15 +290,19 @@ function ModerationPage() {
   useEffect(() => {
     if (!openParam || !openStatus || handledOpen.current === openParam) return;
     handledOpen.current = openParam;
-    setTab((TABS as string[]).includes(openStatus) ? (openStatus as Tab) : "all");
-    setSelected(openParam);
-    setSheetOpen(true);
+    // Запись по ссылке из другой вкладки статуса: вкладка подстраивается под неё в том же шаге
+    if (tab !== "all" && tab !== openStatus) {
+      const target = (TABS as string[]).includes(openStatus) ? (openStatus as Tab) : "all";
+      patch({ tab: target === "pending" ? undefined : target }, { replace: true });
+    }
     setHighlight(openParam);
     const timer = window.setTimeout(() => setHighlight(null), 4000);
     window.setTimeout(() => {
       cards.current.get(openParam)?.scrollIntoView({ block: "center", behavior: "smooth" });
     }, 120);
     return () => window.clearTimeout(timer);
+    // Вкладка читается в момент перехода по ссылке, а не следит за ней
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openParam, openStatus]);
 
   /** Следующая запись после решения: ниже по списку, иначе выше */
@@ -279,12 +348,12 @@ function ModerationPage() {
       );
       // Решённая запись уходит из таблетки: открываем следующую, фильтры не трогаем
       if (tab !== "all") {
-        setSelected(next);
-        if (!next) setSheetOpen(false);
+        handledOpen.current = next;
+        showEntry(next, true);
       }
       return { ok: true };
     },
-    [actions, nextAfter, tab, undo],
+    [actions, nextAfter, tab, undo, showEntry],
   );
 
   const correct = useCallback(
@@ -329,7 +398,7 @@ function ModerationPage() {
           },
           "Часы учтены в табеле на исходные даты и объекты",
         );
-        if (currentId && done.includes(currentId)) setSelected(null);
+        if (currentId && done.includes(currentId)) showEntry(null, true);
       }
       if (failed.length)
         toast.error(`Не принято: ${failed.length}`, { description: failed[0]?.message });
@@ -350,7 +419,8 @@ function ModerationPage() {
       if (document.querySelector("[role='dialog'], [role='alertdialog'], [role='menu']")) return;
       if (document.getElementById("reason-title")) return;
       if (event.key === "Escape") {
-        setSheetOpen(false);
+        if (!currentId) return;
+        showEntry(null);
         cards.current.get(currentId ?? "")?.focus();
         return;
       }
@@ -360,8 +430,8 @@ function ModerationPage() {
         const step = event.code === "KeyJ" ? 1 : -1;
         const next = ordered[Math.min(ordered.length - 1, Math.max(0, index + step))];
         if (!next) return;
-        setSelected(next.view.entry.id);
-        setSheetOpen(true);
+        handledOpen.current = next.view.entry.id;
+        showEntry(next.view.entry.id, true);
         cards.current.get(next.view.entry.id)?.scrollIntoView({ block: "nearest" });
         return;
       }
@@ -375,7 +445,7 @@ function ModerationPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [desktop, actor.canReview, bulkBusy, ordered, currentId, current, decide]);
+  }, [desktop, actor.canReview, bulkBusy, ordered, currentId, current, decide, showEntry]);
 
   if (!actor.canReview) {
     return (
@@ -390,8 +460,9 @@ function ModerationPage() {
   }
 
   const openEntry = (id: string) => {
-    setSheetOpen(currentId !== id);
+    handledOpen.current = id;
     setSelected(id);
+    showEntry(currentId === id ? null : id);
   };
 
   const panel = current ? (
@@ -423,13 +494,11 @@ function ModerationPage() {
     Number(kind !== "all") +
     Number(!!from) +
     Number(!!to);
-  const resetFilters = () => {
-    setFrom("");
-    setTo("");
-    setObjectId("all");
-    setBrigadeId("all");
-    setKind("all");
-  };
+  const resetFilters = () =>
+    patch(
+      { from: undefined, to: undefined, object: undefined, brigade: undefined, kind: undefined },
+      { replace: true },
+    );
 
   // Объекты и бригады только те, что есть в очереди: длинный справочник тут не нужен
   const queueObjects = [...new Map(rows.map((v) => [v.entry.objectId, v.object])).entries()];
@@ -643,9 +712,8 @@ function ModerationPage() {
             label="Статус записи"
             value={tab}
             onChange={(value) => {
-              setTab(value);
               setSelected(null);
-              setSheetOpen(false);
+              patch({ tab: value === "pending" ? undefined : value, open: undefined });
             }}
             options={TABS.map((value) => ({
               value,
@@ -729,22 +797,10 @@ function ModerationPage() {
             />
           </label>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setFrom(week.from);
-                setTo(week.to);
-              }}
-            >
+            <Button variant="secondary" onClick={() => setPeriod(week.from, week.to)}>
               Неделя отчёта
             </Button>
-            <Button
-              variant="quiet"
-              onClick={() => {
-                setFrom("");
-                setTo("");
-              }}
-            >
+            <Button variant="quiet" onClick={() => setPeriod("", "")}>
               Все даты
             </Button>
             <span className="text-meta text-text-3">
@@ -841,8 +897,18 @@ function ModerationPage() {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      resetFilters();
-                      setSearch("");
+                      setSearchDraft("");
+                      patch(
+                        {
+                          from: undefined,
+                          to: undefined,
+                          object: undefined,
+                          brigade: undefined,
+                          kind: undefined,
+                          q: undefined,
+                        },
+                        { replace: true },
+                      );
                     }}
                   >
                     Сбросить фильтры
