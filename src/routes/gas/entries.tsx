@@ -11,6 +11,7 @@ import { FiltersButton, SearchBar } from "@/components/ui/kit/controls";
 import { CalendarSheet, FiltersSheet } from "@/components/ui/kit/sheet";
 import { Chip } from "@/components/ui/kit/status";
 import { WeekStrip } from "@/components/ui/kit/date";
+import { PeriodPicker } from "@/components/ui/kit/period-picker";
 import { EmptyBlock } from "@/components/ui/kit/states";
 import { ReviewPanel, type DecideResult } from "@/components/gas-ops/review/ReviewPanel";
 import { PhoneSheet } from "@/components/gas-ops/review/PhoneSheet";
@@ -71,6 +72,9 @@ interface EntriesSearch {
   kind?: string | undefined;
   channel?: string | undefined;
   day?: string | undefined;
+  /** Период журнала (ADR-098): «с» и «по», один день — это day */
+  from?: string | undefined;
+  to?: string | undefined;
   open?: string | undefined;
 }
 
@@ -88,6 +92,8 @@ export const Route = createFileRoute("/gas/entries")({
       kind: searchText(search["kind"]),
       channel: searchText(search["channel"]),
       day: searchDate(search["day"]),
+      from: searchDate(search["from"]),
+      to: searchDate(search["to"]),
       open: searchText(search["open"]),
     };
   },
@@ -138,6 +144,17 @@ function EntriesPage() {
   const brigade = params.brigade ?? "all";
   const object = params.object ?? "all";
   const day = params.day ?? null;
+  const from = params.from ?? "";
+  const to = params.to ?? "";
+  /** Период: один день хранится как day, диапазон как from/to */
+  const periodValue = day ? { from: day, to: day } : { from, to };
+  const setPeriod = (value: { from: string; to: string }) =>
+    patch(
+      value.from && value.from === value.to
+        ? { day: value.from, from: undefined, to: undefined }
+        : { day: undefined, from: value.from || undefined, to: value.to || undefined },
+      { replace: true },
+    );
   const source = (searchOneOf(params.source, ["fact-report", "mock"] as const) ??
     "all") as SourceFilter;
   const kind = (searchOneOf(params.kind, ["error", "suspicion", "finance", "clean"] as const) ??
@@ -190,6 +207,7 @@ function EntriesPage() {
     () =>
       views
         .filter((view) => object === "all" || view.entry.objectId === object)
+        .filter((view) => (!from || view.entry.day >= from) && (!to || view.entry.day <= to))
         .filter((view) => channel === "all" || channelOf(view) === channel)
         .filter((view) => !noCrew || headcountOf(view.entry) === null)
         .map((view) => {
@@ -208,7 +226,7 @@ function EntriesPage() {
             b.view.entry.day.localeCompare(a.view.entry.day) ||
             b.view.entry.number.localeCompare(a.view.entry.number),
         ),
-    [views, object, channel, noCrew, kind],
+    [views, object, channel, noCrew, kind, from, to],
   );
 
   // Фильтр поменялся — с первой страницы; выбор из исчезнувших строк снимаем
@@ -245,9 +263,12 @@ function EntriesPage() {
     patch(Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])), { replace: true });
   const reset = () => {
     setSearch("");
-    patch(Object.fromEntries([...FILTER_KEYS, "day", "q"].map((key) => [key, undefined])), {
-      replace: true,
-    });
+    patch(
+      Object.fromEntries([...FILTER_KEYS, "day", "from", "to", "q"].map((key) => [key, undefined])),
+      {
+        replace: true,
+      },
+    );
   };
 
   const days = week.days.map((d) => ({
@@ -405,10 +426,6 @@ function EntriesPage() {
     </button>
   );
 
-  const period = day
-    ? fmtShortDay(day)
-    : `Неделя ${fmtShortDay(week.from).slice(3)}–${fmtShortDay(week.to).slice(3)}`;
-
   const chipList = chips.length ? (
     <ul className="mt-2 flex flex-wrap gap-1" aria-label="Активные фильтры">
       {chips.map((chip) => (
@@ -444,19 +461,22 @@ function EntriesPage() {
                 );
               }}
             />
-            <Button
-              variant="outline"
-              onClick={() => setCalendarOpen(true)}
-              aria-label={`Период: ${period}`}
-            >
-              <CalendarDays aria-hidden />
-              {period}
-            </Button>
+            {/* Период окном рядом с кнопкой, а не шторкой снизу (ADR-098, обратная связь 03.12) */}
+            <PeriodPicker
+              label="Период журнала"
+              value={periodValue}
+              onChange={setPeriod}
+              today={week.today}
+            />
             <FiltersButton active={active} onClick={() => setFiltersOpen(true)} />
-            {search || active || day ? (
-              <Button variant="quiet" className="px-2" onClick={reset}>
-                Сбросить
-              </Button>
+            {search || active || day || from || to ? (
+              // Отдельно от поиска и фильтров: черта и отступ, чтобы не нажать случайно
+              <>
+                <span className="mx-1 h-chip w-px bg-line" aria-hidden />
+                <Button variant="quiet" className="px-2" onClick={reset}>
+                  Сбросить всё
+                </Button>
+              </>
             ) : null}
             <span className="mx-1 h-chip w-px bg-line" aria-hidden />
             {actor.canReview ? (
