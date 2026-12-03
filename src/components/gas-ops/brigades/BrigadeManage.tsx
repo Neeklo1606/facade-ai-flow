@@ -20,6 +20,7 @@ import {
 import { SECTION_ROLE_LABEL, useSectionActions } from "@/api/gas-section-accrual";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { DateInput } from "@/components/ui/kit/date-input";
 
 const fmtDay = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 
@@ -406,12 +407,7 @@ function BindObject({ brigadeId }: { brigadeId: string }) {
             ) : null}
             <label className="flex flex-col gap-1">
               <span className="text-meta text-text-2">С даты</span>
-              <input
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="h-btn w-full rounded-control border border-field-line bg-panel-2 px-3 text-body tnum"
-              />
+              <DateInput value={from} onChange={(value) => setFrom(value)} />
             </label>
           </div>
         )}

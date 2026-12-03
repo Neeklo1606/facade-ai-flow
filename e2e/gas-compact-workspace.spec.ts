@@ -11,11 +11,12 @@ test("период проверки: неделя, пустой диапазон
   const period = page.getByRole("button", { name: "Настроить период проверки" });
   if (await period.isVisible()) await period.click();
   await page.getByRole("button", { name: "Неделя отчёта", exact: true }).click();
-  await expect(page.getByLabel("Дата с", { exact: true })).toHaveValue("2026-09-28");
-  await expect(page.getByLabel("Дата по", { exact: true })).toHaveValue("2026-10-03");
+  // Единое поле даты (ADR-095): показывает дату по-русски, печатать можно «17.11.2026»
+  await expect(page.getByLabel("Дата с", { exact: true })).toHaveValue("28.09.2026");
+  await expect(page.getByLabel("Дата по", { exact: true })).toHaveValue("03.10.2026");
   await page.getByRole("button", { name: "Все даты", exact: true }).click();
-  await page.getByLabel("Дата с", { exact: true }).fill("2026-11-17");
-  await page.getByLabel("Дата по", { exact: true }).fill("2026-11-17");
+  await page.getByLabel("Дата с", { exact: true }).fill("17.11.2026");
+  await page.getByLabel("Дата по", { exact: true }).fill("17.11.2026");
   await expect(cards).toHaveCount(0);
   await expect(page.getByText("По фильтрам ничего нет", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Все даты", exact: true }).click();

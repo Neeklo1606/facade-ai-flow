@@ -499,8 +499,8 @@
 }
 @media (min-width: 1024px) {
   :root {
-    --h-btn: 40px;
-    --btn-icon: 40px;
+    --h-btn: 36px;
+    --btn-icon: 36px;
     --topbar-h: 56px;
     --space-gutter: 32px;
     --space-block: 16px;
@@ -1712,9 +1712,14 @@
     cursor: not-allowed;
     opacity: 0.45;
   }
+  /*
+   * Компьютер (ADR-095): 36, как фильтр-чипы, сегменты и поиск. Одна высота у всех
+   * элементов строки, кнопки не «распухают» над таблицей. Мышь: цель от 32 сохраняется
+   */
   @media (min-width: 1024px) {
-    height: 44px;
-    min-width: 44px;
+    height: 36px;
+    min-width: 36px;
+    padding-inline: 16px;
   }
 }
 @utility mono-btn-field {
@@ -3860,6 +3865,28 @@ main {
   font-size: 13px;
   line-height: 18px;
 }
+/* Крошки ссылками: подчёркивание по наведению, цель касания не меньше 24 по высоте */
+.gas-crumbs .gas-crumb-link {
+  display: inline-flex;
+  /* Цель мыши 32 (desktop-layout.spec.ts), а строка крошек остаётся 18: поля уходят в минус */
+  min-height: 32px;
+  margin-block: -7px;
+  align-items: center;
+  border-radius: 6px;
+  padding-inline: 2px;
+  color: var(--ink-3);
+  text-underline-offset: 3px;
+  @media (hover: hover) {
+    &:hover {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+  }
+}
+.gas-crumbs .gas-crumb-sep {
+  color: var(--ink-3);
+  opacity: 0.6;
+}
 @utility gas-title {
   font-size: 24px;
   line-height: 32px;
@@ -5719,4 +5746,27 @@ main {
   .site-plan {
     padding: 32px;
   }
+}
+
+/* Календарь поля даты (ADR-095): дни без рамок и фона, выбранный день тёмной таблеткой,
+   сегодня обведён. Иначе у кнопки-иконки «Газа» каждый день в своём кружке */
+.date-cal [data-day] {
+  border-color: transparent;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .date-cal [data-day]:hover {
+    background: var(--panel-2);
+  }
+}
+.date-cal [data-today] [data-day] {
+  border-color: var(--line-2);
+}
+.date-cal [data-day][data-selected-single="true"] {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+.date-cal [data-outside] [data-day] {
+  color: var(--ink-3);
 }

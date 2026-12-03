@@ -41,6 +41,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { SiteDocNeeds } from "../docs/SiteDocNeeds";
 import { FilePick, short, SUPPLY_TONE } from "./common";
+import { DateInput } from "@/components/ui/kit/date-input";
 
 /** Очередь заявок без сети: своя, отдельно от записей времени бригадира */
 const QUEUE_KEY = "gaika-supply-queue";
@@ -654,13 +655,7 @@ function RequestForm({
 
       <FormField label="Нужно на объекте к" hint="Можно сказать в тексте: «к пятнице», «до 05.11»">
         {(props) => (
-          <input
-            {...props}
-            type="date"
-            value={draft.needBy}
-            onChange={(event) => set("needBy", event.target.value)}
-            className="mono-input focus-ring"
-          />
+          <DateInput {...props} value={draft.needBy} onChange={(value) => set("needBy", value)} />
         )}
       </FormField>
       <SegmentedPills

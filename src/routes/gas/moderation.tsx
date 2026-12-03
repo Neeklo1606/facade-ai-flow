@@ -6,6 +6,7 @@ import { CalendarDays, CheckCheck, ChevronDown, ClipboardCheck, Inbox, X } from 
 import { ModeSuggestion } from "@/components/gas-ops/review/ModeSuggestion";
 import { QueueCard } from "@/components/gas-ops/review/QueueCard";
 import { ReviewSummary } from "@/components/gas-ops/review/ReviewSummary";
+import { DateInput } from "@/components/ui/kit/date-input";
 import {
   ReviewPanel,
   type CorrectInput,
@@ -503,7 +504,8 @@ function ModerationPage() {
       <FilterChip
         label="Тип замечания"
         compact={compact}
-        allLabel="Все замечания"
+        className="filter-chip-sm"
+        allLabel={compact ? "Все замечания" : "все"}
         value={kind}
         onChange={(value) => setKind(value as KindFilter)}
         options={KIND_OPTIONS.filter((o) => o.value !== "all")}
@@ -511,7 +513,8 @@ function ModerationPage() {
       <FilterChip
         label="Бригада"
         compact={compact}
-        allLabel="Все бригады"
+        className="filter-chip-sm"
+        allLabel={compact ? "Все бригады" : "все"}
         value={brigadeId}
         onChange={setBrigadeId}
         options={queueBrigades.map(([id, brigade]) => ({
@@ -523,7 +526,8 @@ function ModerationPage() {
       <FilterChip
         label="Объект"
         compact={compact}
-        allLabel="Все объекты"
+        className="filter-chip-sm"
+        allLabel={compact ? "Все объекты" : "все"}
         value={objectId}
         onChange={setObjectId}
         options={queueObjects.map(([id, object]) => ({
@@ -561,9 +565,9 @@ function ModerationPage() {
           }
           className="size-5 accent-orange"
         />
-        Выбрать доступные
+        {desktop ? "Выбрать" : "Выбрать доступные"}
       </label>
-      <span role="status" className="text-meta text-text-2">
+      <span role="status" className={chosen.length ? "text-meta text-text-2" : "sr-only"}>
         Выбрано: {chosen.length}
       </span>
       {chosen.length ? (
@@ -584,20 +588,32 @@ function ModerationPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl min-w-0">
+      {/*
+       * Шапка (чек-листы Filtering items и Button): справа от заголовка поиск и одна главная
+       * кнопка. Фильтры с названием («Бригада · все») строкой ниже, рядом со статусами.
+       * Пустая очередь: кнопки «Принять 0» нет, действовать нечем
+       */}
       <ScreenActions>
         {desktop ? (
           <>
-            {filters(true)}
+            <p
+              className="min-w-0 max-w-xs truncate text-meta text-text-2"
+              title={counters.join(" · ")}
+              data-testid="queue-summary"
+            >
+              {counters.join(" · ")}
+            </p>
             <SearchBar
-              className="w-[200px] [&_input]:h-control-sm"
+              className="w-[220px] [&_input]:h-control-sm"
               label="Поиск в очереди"
               placeholder="Номер, объект, бригада"
               value={search}
               onChange={setSearch}
             />
+            {pickable.length ? selectAll : null}
           </>
         ) : null}
-        {stickyBulk ? null : bulk}
+        {stickyBulk || counts.pending === 0 ? null : bulk}
       </ScreenActions>
 
       {/*
@@ -644,19 +660,20 @@ function ModerationPage() {
                   : counts[value],
             }))}
           />
-          <p
-            className={`min-w-0 text-meta text-text-2 ${desktop ? "flex-1 truncate" : "w-full truncate"}`}
-            title={counters.join(" · ")}
-            data-testid="queue-summary"
-          >
-            {counters.join(" · ")}
-          </p>
           {desktop ? (
-            <div className="flex shrink-0 items-center gap-2">
-              {pickable.length ? selectAll : null}
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+              {filters(false)}
               {periodChip}
             </div>
-          ) : null}
+          ) : (
+            <p
+              className="w-full min-w-0 truncate text-meta text-text-2"
+              title={counters.join(" · ")}
+              data-testid="queue-summary"
+            >
+              {counters.join(" · ")}
+            </p>
+          )}
         </div>
       </ScreenCounters>
 
@@ -693,24 +710,22 @@ function ModerationPage() {
         >
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-meta text-text-2 sm:max-w-48">
             Дата с
-            <input
-              type="date"
+            <DateInput
               aria-label="Дата с"
               value={from}
               max={to || undefined}
-              onChange={(event) => setFrom(event.target.value)}
-              className="h-12 w-full min-w-0 rounded-control border border-line bg-surface-1 px-3 text-body text-text focus-ring"
+              onChange={setFrom}
+              clearable
             />
           </label>
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-meta text-text-2 sm:max-w-48">
             Дата по
-            <input
-              type="date"
+            <DateInput
               aria-label="Дата по"
               value={to}
               min={from || undefined}
-              onChange={(event) => setTo(event.target.value)}
-              className="h-12 w-full min-w-0 rounded-control border border-line bg-surface-1 px-3 text-body text-text focus-ring"
+              onChange={setTo}
+              clearable
             />
           </label>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -797,7 +812,12 @@ function ModerationPage() {
 
       <div className="min-w-0">
         <div className="min-w-0">
-          {ordered.length === 0 ? (
+          {ordered.length === 0 &&
+          tab === "pending" &&
+          counts.pending === 0 &&
+          !activeFilters &&
+          !search ? null : ordered.length === 0 ? (
+            // Пустая очередь «Новые» уже сказана итогом выше: второй карточки «Всё проверено» нет
             <EmptyBlock
               icon={tab === "pending" && !activeFilters && !search ? CheckCheck : Inbox}
               title={
