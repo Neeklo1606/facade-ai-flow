@@ -91,7 +91,7 @@ function chipCount(kind: CloseReason["kind"], list: CloseReason[]): number {
 }
 
 /** Сколько строк группы видно сразу: длинный список «нет записи» сворачивается */
-const GROUP_PREVIEW = 4;
+const GROUP_PREVIEW = 3;
 /** Объектов в таблице сразу: остальные по кнопке, на телефоне иначе экран в восемь высот */
 const OBJECTS_PREVIEW = 10;
 
@@ -329,7 +329,7 @@ export function WeekScreen() {
               после переоткрытия с причиной.
             </p>
           ) : (
-            <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-4">
               {view.reasons.length > 0 ? (
                 <Readiness total={view.reasons.length} left={left} />
               ) : null}
@@ -338,7 +338,12 @@ export function WeekScreen() {
               {view.reasons.length === 0 ? (
                 <p className="type-text text-ink-2">Всё проверено, неделю можно закрывать.</p>
               ) : (
-                <div className="flex flex-col gap-5" aria-label="Причины до закрытия" role="list">
+                // Компактно (ADR-095): на компьютере группы в две колонки, строки причин плотнее
+                <div
+                  className="grid gap-x-8 gap-y-5 lg:grid-cols-2"
+                  aria-label="Причины до закрытия"
+                  role="list"
+                >
                   {groupsOf(view.reasons).map(([kind, list]) => (
                     <ReasonGroup
                       key={kind}
@@ -494,14 +499,17 @@ function Readiness({ total, left }: { total: number; left: readonly CloseReason[
       {kinds.length ? (
         <ul className="flex flex-wrap gap-1.5" aria-label="Осталось по видам">
           {kinds.map(([kind, list]) => (
-            <li
-              key={kind}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-pill bg-panel-2 px-3 type-small"
-            >
-              {KIND_TITLE[kind]}
-              {/* Непроверенные и уточнения считаются записями, а не причинами: одна причина
-                  «не проверено» держит 6 записей, и «Не проверено 1» спорило со строкой ниже */}
-              <span className="font-semibold tnum">{chipCount(kind, list)}</span>
+            <li key={kind}>
+              {/* Плашка ведёт к своей группе ниже: длинный список не листается вслепую */}
+              <a
+                href={`#week-reason-${kind}`}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-pill bg-panel-2 px-3 type-small hover:bg-panel-3 focus-ring lg:min-h-control-sm"
+              >
+                {KIND_TITLE[kind]}
+                {/* Непроверенные и уточнения считаются записями, а не причинами: одна причина
+                    «не проверено» держит 6 записей, и «Не проверено 1» спорило со строкой ниже */}
+                <span className="font-semibold tnum">{chipCount(kind, list)}</span>
+              </a>
             </li>
           ))}
         </ul>
@@ -535,16 +543,21 @@ function ReasonGroup({
   const keys = reasons.map((r) => r.key);
   const shared = keys.every((k) => accepted[k] !== undefined) ? accepted[keys[0]!] : undefined;
   return (
-    <section role="listitem" aria-label={`${KIND_TITLE[kind]}: ${reasons.length}`}>
+    <section
+      role="listitem"
+      id={`week-reason-${kind}`}
+      className="min-w-0 scroll-mt-24"
+      aria-label={`${KIND_TITLE[kind]}: ${reasons.length}`}
+    >
       {reasons.length > 1 ? (
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h4 className="type-label text-ink-2">
-            {KIND_TITLE[kind]}: {reasons.length}
+          <h4 className="type-label text-ink">
+            {KIND_TITLE[kind]} <span className="text-ink-3 tnum">{reasons.length}</span>
           </h4>
           {acceptable && editable && shared === undefined ? (
             <button
               type="button"
-              className="min-h-11 type-label underline underline-offset-4 focus-ring"
+              className="min-h-11 type-label underline underline-offset-4 focus-ring lg:min-h-control-sm"
               onClick={() => onChange(keys, "")}
             >
               Принять все {reasons.length} как есть
@@ -587,7 +600,7 @@ function ReasonGroup({
       {reasons.length > GROUP_PREVIEW ? (
         <button
           type="button"
-          className="min-h-11 type-label text-ink-2 underline underline-offset-4 focus-ring"
+          className="min-h-11 type-label text-ink-2 underline underline-offset-4 focus-ring lg:min-h-control-sm"
           onClick={() => setAll(!all)}
         >
           {all ? "Свернуть" : `Показать все ${reasons.length}`}
@@ -610,14 +623,14 @@ function ReasonRow({
 }) {
   const first = reason.entryIds[0];
   return (
-    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="type-text">{reason.text}</span>
+    <li className="flex flex-col gap-1 py-2 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="min-w-0 flex-1 type-small text-ink">{reason.text}</span>
         {first ? (
           <Link
             to="/gas/moderation"
             search={{ open: first }}
-            className="inline-flex min-h-11 items-center type-label underline underline-offset-4 focus-ring"
+            className="inline-flex min-h-11 items-center type-label underline underline-offset-4 focus-ring lg:min-h-control-sm"
           >
             Открыть
           </Link>
@@ -631,7 +644,7 @@ function ReasonRow({
         value === undefined ? (
           <button
             type="button"
-            className="min-h-11 self-start type-label underline underline-offset-4 focus-ring"
+            className="min-h-11 self-start type-label text-ink-2 underline underline-offset-4 focus-ring lg:min-h-control-sm"
             onClick={() => onChange("")}
           >
             Принять как есть

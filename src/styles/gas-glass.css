@@ -122,9 +122,11 @@
   --glass-edge-light: rgb(255 242 225 / 42%);
   --glass-edge-shade: rgb(11 6 5 / 30%);
   --glass-gloss: rgb(255 237 213 / 12%);
-  --glass-frame: rgb(42 31 29 / 55%);
-  --glass-rail: rgb(45 32 30 / 74%);
-  --glass-card: rgb(47 36 34 / 76%);
+  /* ADR-095: тёмные карточки плотнее (было 55/74/76 %), пёстрый фон не просвечивает сквозь
+     таблицы и списки, края элементов не сливаются с ним */
+  --glass-frame: rgb(42 31 29 / 72%);
+  --glass-rail: rgb(45 32 30 / 88%);
+  --glass-card: rgb(47 36 34 / 93%);
   --glass-card-light: rgb(106 88 81 / 26%);
   --glass-inner: rgb(78 61 56 / 52%);
   --glass-raised: rgb(88 72 66 / 86%);
@@ -249,7 +251,8 @@
     0 0,
     0 0;
   background-repeat: no-repeat;
-  filter: blur(2px) saturate(0.85);
+  /* ADR-095: сцена тише и мягче, яркое окно не спорит с содержимым */
+  filter: blur(8px) saturate(0.7) brightness(0.72);
 }
 /* Тёплая дымка поверх сцены, как свет через окно, и тень снизу */
 :root[data-glass] .gas-shell::after {

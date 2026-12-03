@@ -85,6 +85,7 @@ import {
   navFor,
   roleInitial,
   screensFor,
+  type GasNavGroup,
   type GasNavSection,
   type GasScreen,
   type GasScreenKey,
@@ -351,6 +352,21 @@ function useRoleNav(): GasNavSection[] {
 /** Группа экрана в меню роли: для хлебных крошек */
 function groupOf(screen: GasScreen, sections: readonly GasNavSection[]) {
   return sections.find((section) => section.items.includes(screen.key))?.group ?? null;
+}
+
+/**
+ * Куда ведёт группа в крошках: «Ещё» на свой экран, остальные на первый экран группы.
+ * Если первый экран группы и есть текущий, ссылки нет: она вела бы на эту же страницу
+ */
+function groupHref(
+  group: GasNavGroup,
+  sections: readonly GasNavSection[],
+  screen: GasScreen,
+): string | null {
+  if (group === "more") return gasScreen("more").to;
+  const first = sections.find((section) => section.group === group)?.items[0];
+  if (!first || first === screen.key) return null;
+  return gasScreen(first).to;
 }
 
 const NAV_COLLAPSED_KEY = "gaika-gas-nav-collapsed";
@@ -758,20 +774,49 @@ function GasScreenHeader({ screen }: { screen: GasScreen }) {
   const canReview = screensFor(actor.role).some((s) => s.key === "moderation");
   const pending = canReview && counts.pending > 0 ? `${counts.pending} ждут проверки` : null;
   return (
-    <div className="flex flex-col gap-1 pt-3 pb-4 lg:pt-5 lg:pb-5">
+    <div className="flex flex-col gap-1 pt-3 pb-4 lg:pt-5 lg:pb-4">
       <nav aria-label="Где вы" className="gas-crumbs max-lg:hidden">
-        <ol className="flex flex-wrap items-center gap-1.5">
-          <li>Учёт времени</li>
-          {group ? (
+        {/* Каждый уровень ведёт на свой экран (чек-лист Breadcrumb): «Учёт времени» на старт,
+            группа на её первый экран или «Ещё», текущий экран последним и без ссылки */}
+        <ol className="flex flex-wrap items-center gap-1">
+          {screen.key === "start" ? (
+            <li aria-current="page" className="text-ink-2">
+              Учёт времени
+            </li>
+          ) : (
             <>
-              <li aria-hidden>→</li>
-              <li>{GAS_NAV_LABEL[group]}</li>
+              <li>
+                <Link to="/gas" className="gas-crumb-link focus-ring">
+                  Учёт времени
+                </Link>
+              </li>
+              {group ? (
+                <>
+                  <li aria-hidden className="gas-crumb-sep">
+                    /
+                  </li>
+                  <li>
+                    {groupHref(group, sections, screen) ? (
+                      <Link
+                        to={groupHref(group, sections, screen)!}
+                        className="gas-crumb-link focus-ring"
+                      >
+                        {GAS_NAV_LABEL[group]}
+                      </Link>
+                    ) : (
+                      GAS_NAV_LABEL[group]
+                    )}
+                  </li>
+                </>
+              ) : null}
+              <li aria-hidden className="gas-crumb-sep">
+                /
+              </li>
+              <li aria-current="page" className="font-medium text-ink-2">
+                {screen.title}
+              </li>
             </>
-          ) : null}
-          <li aria-hidden>→</li>
-          <li aria-current="page" className="text-ink-2">
-            {screen.title}
-          </li>
+          )}
         </ol>
       </nav>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

@@ -31,6 +31,7 @@ import { toast } from "@/lib/toast";
 import { windowsEnabled, useWindows } from "../windows/windows";
 import { ActWindow } from "./ActWindow";
 import { DOC_TONE, DocsGate, ObjectPick, useObjectPick } from "./common";
+import { DateInput } from "@/components/ui/kit/date-input";
 
 export function DocsScreen() {
   return (
@@ -185,26 +186,10 @@ function PackageCard({ objectId }: { objectId: string }) {
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-3 lg:items-end">
           <FormField label="Период с">
-            {(props) => (
-              <input
-                {...props}
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="mono-input focus-ring"
-              />
-            )}
+            {(props) => <DateInput {...props} value={from} onChange={(value) => setFrom(value)} />}
           </FormField>
           <FormField label="по">
-            {(props) => (
-              <input
-                {...props}
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="mono-input focus-ring"
-              />
-            )}
+            {(props) => <DateInput {...props} value={to} onChange={(value) => setTo(value)} />}
           </FormField>
           <SelectSheet
             label="Захватка"

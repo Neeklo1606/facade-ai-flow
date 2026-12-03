@@ -35,6 +35,7 @@ import {
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { FilePick, ru, short, SupplyGate, SUPPLY_TONE } from "./common";
+import { DateInput } from "@/components/ui/kit/date-input";
 
 export function RequestScreen({ requestId }: { requestId: string }) {
   return (
@@ -278,15 +279,7 @@ function Actions({ detail }: { detail: RequestDetail }) {
         {request.status === "ordered" ? (
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
             <FormField label="Ожидаемая дата доставки">
-              {(props) => (
-                <input
-                  {...props}
-                  type="date"
-                  value={eta}
-                  onChange={(event) => setEta(event.target.value)}
-                  className="mono-input focus-ring"
-                />
-              )}
+              {(props) => <DateInput {...props} value={eta} onChange={(value) => setEta(value)} />}
             </FormField>
             <Button
               onClick={() =>

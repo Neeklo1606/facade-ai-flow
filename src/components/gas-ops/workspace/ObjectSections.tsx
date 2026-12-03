@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { AdaptiveSheet } from "@/components/gas-ops/AdaptiveSheet";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { DateInput } from "@/components/ui/kit/date-input";
 
 const fmtDay = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 
@@ -256,21 +257,11 @@ function AssignSection({
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-meta">
             С
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              className="h-12 rounded-control border border-line bg-surface px-3 text-body"
-            />
+            <DateInput value={from} onChange={(value) => setFrom(value)} />
           </label>
           <label className="flex flex-col gap-1 text-meta">
             По, пусто: до отмены
-            <input
-              type="date"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              className="h-12 rounded-control border border-line bg-surface px-3 text-body"
-            />
+            <DateInput value={to} onChange={(value) => setTo(value)} />
           </label>
         </div>
       </div>

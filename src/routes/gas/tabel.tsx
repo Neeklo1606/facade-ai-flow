@@ -748,7 +748,7 @@ function TabelPage() {
       <Button
         variant="outline"
         size="icon"
-        className="size-11 shrink-0"
+        className="size-11 shrink-0 lg:size-9"
         aria-label="Списком"
         title="Списком"
         onClick={() => {
@@ -764,7 +764,7 @@ function TabelPage() {
       <Button
         variant="outline"
         size="icon"
-        className="relative size-11 shrink-0"
+        className="relative size-11 shrink-0 lg:size-9"
         aria-label={filtersActive ? `Вид и фильтры, выбрано ${filtersActive}` : "Вид и фильтры"}
         title="Вид и фильтры"
         onClick={() => setSettingsOpen(true)}
@@ -779,7 +779,7 @@ function TabelPage() {
       <Button
         variant="outline"
         size="icon"
-        className="size-11 shrink-0"
+        className="size-11 shrink-0 lg:size-9"
         aria-label={fullscreen ? "Выйти из полноэкранного вида" : "Во весь экран"}
         title={fullscreen ? "Выйти из полноэкранного вида" : "Во весь экран"}
         onClick={() => setFullscreen(!fullscreen)}
@@ -880,7 +880,7 @@ function TabelPage() {
           <Button
             variant="outline"
             size="icon"
-            className="size-11 shrink-0"
+            className="size-11 shrink-0 lg:size-9"
             aria-label="Открыть как таблицу"
             title="Открыть как таблицу"
             onClick={() => setAsTable(true)}

@@ -32,6 +32,7 @@ import {
 import { toast } from "@/lib/toast";
 import { DirectoryImport } from "./DirectoryImport";
 import { DirectoryTabs } from "./DirectoryTabs";
+import { DateInput } from "@/components/ui/kit/date-input";
 
 type Section = "crew" | "rates" | "export";
 
@@ -225,15 +226,7 @@ function CrewSection({ initialBrigade }: { initialBrigade: string | undefined })
                   )}
                 </FormField>
                 <FormField label="В составе с" hint="Дата, с которой человек считается в бригаде">
-                  {(props) => (
-                    <input
-                      {...props}
-                      type="date"
-                      className="mono-input focus-ring"
-                      value={from}
-                      onChange={(event) => setFrom(event.target.value)}
-                    />
-                  )}
+                  {(props) => <DateInput {...props} value={from} onChange={setFrom} />}
                 </FormField>
                 <Button
                   onClick={async () => {
@@ -324,15 +317,7 @@ function RatesSection() {
               )}
             </FormField>
             <FormField label="Действует с" hint="Прежняя ставка закроется накануне этой даты">
-              {(props) => (
-                <input
-                  {...props}
-                  type="date"
-                  className="mono-input focus-ring"
-                  value={from}
-                  onChange={(event) => setFrom(event.target.value)}
-                />
-              )}
+              {(props) => <DateInput {...props} value={from} onChange={setFrom} />}
             </FormField>
             <Button
               disabled={!brigadeId || !value}
