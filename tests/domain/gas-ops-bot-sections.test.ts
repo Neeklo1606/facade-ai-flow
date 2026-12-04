@@ -78,7 +78,8 @@ describe("бот: раздел сметы", () => {
     const reply = botReply(state, ctx);
     expect(reply.text).toBe("Какой раздел сметы делали?");
     const ids = reply.groups.flatMap((g) => g.keys.map((k) => k.id));
-    expect(ids).toEqual(["sec:s1", "sec:s2:b", "other"]);
+    // «Назад» и «В начало» на каждом шаге (ADR-102)
+    expect(ids).toEqual(["sec:s1", "sec:s2:b", "other", "back", "home"]);
   });
 
   test("выбранный раздел в сводке и в отправке, ключ с двоеточием цел", () => {

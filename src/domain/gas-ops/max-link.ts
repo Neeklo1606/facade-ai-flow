@@ -153,12 +153,15 @@ export function botContextFor(
     code: o.code,
     settlement: o.settlement,
   });
-  const index = data.week.days.indexOf(data.today);
+  // Прошлые рабочие дни по календарю, а не по неделе снимка (ADR-102): в понедельник «вчера»
+  // было равно сегодня, и субботу нельзя было внести
+  const recent = workingDaysBack(data.today, 4);
   return {
     speakerName: user.name,
     brigadeId,
     today: data.today,
-    yesterday: index > 0 ? data.week.days[index - 1]! : data.today,
+    yesterday: recent[1] ?? data.today,
+    recentDays: recent,
     dayObjects: dayObjects(data, brigadeId, data.today).map(plain),
     allowed: data.objects.filter((o) => allowed === "all" || allowed.has(o.id)).map(plain),
     entries: data.entries.filter((e) => e.brigadeId === brigadeId),
@@ -166,6 +169,18 @@ export function botContextFor(
     newKey,
     sectionAssignments: data.sectionAssignments ?? [],
   };
+}
+
+/** Сегодня и прошлые рабочие дни (пн–сб), свежие первыми: «За какой день?» в боте */
+export function workingDaysBack(today: string, count: number): string[] {
+  const days = [today];
+  let at = Date.parse(`${today}T00:00:00Z`);
+  while (days.length < count) {
+    at -= 24 * 60 * 60 * 1000;
+    const day = new Date(at);
+    if (day.getUTCDay() !== 0) days.push(day.toISOString().slice(0, 10));
+  }
+  return days;
 }
 
 export interface ChannelReply {
@@ -209,7 +224,8 @@ export function channelReply(reply: BotReply, state: BotState, ctx: BotContext):
     text: lines.join("\n"),
     buttons: reply.groups
       .flatMap((g) => g.keys)
-      .filter((k) => !k.disabled)
+      // Голос разбирает только веб-симулятор: в мессенджере кнопка вела в тупик (ADR-102)
+      .filter((k) => !k.disabled && k.id !== "voice")
       .map((k) => ({ label: keyLabel(k), callback: k.id })),
   };
 }

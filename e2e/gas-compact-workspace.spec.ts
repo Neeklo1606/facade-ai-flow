@@ -8,24 +8,29 @@ test("период проверки: неделя, пустой диапазон
   const cards = page.locator("[data-queue-card]");
   const count = await cards.count();
   expect(count).toBeGreaterThan(0);
-  const period = page.getByRole("button", { name: "Настроить период проверки" });
-  if (await period.isVisible()) await period.click();
-  await page.getByRole("button", { name: "Неделя отчёта", exact: true }).click();
-  // Единое поле даты (ADR-095): показывает дату по-русски, печатать можно «17.11.2026»
-  await expect(page.getByLabel("Дата с", { exact: true })).toHaveValue("28.09.2026");
-  await expect(page.getByLabel("Дата по", { exact: true })).toHaveValue("03.10.2026");
-  await page.getByRole("button", { name: "Все даты", exact: true }).click();
-  await page.getByLabel("Дата с", { exact: true }).fill("17.11.2026");
-  await page.getByLabel("Дата по", { exact: true }).fill("17.11.2026");
+  // Один выбор периода с журналом (ADR-101): чип, окно с быстрыми вариантами и календарём
+  const period = page.getByRole("button", { name: /^Период проверки:/ });
+  const pick = async (label: string) => {
+    await period.click();
+    await page
+      .getByRole("list", { name: "Быстрый выбор периода" })
+      .getByRole("button", { name: label, exact: true })
+      .click();
+  };
+  await pick("Эта неделя");
+  await expect(period).toHaveAccessibleName("Период проверки: Эта неделя");
+  await expect(cards).toHaveCount(count);
+  // Прошлая неделя демо пуста: очередь пустая, подсказка про фильтры
+  await pick("Прошлая неделя");
   await expect(cards).toHaveCount(0);
   await expect(page.getByText("По фильтрам ничего нет", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Все даты", exact: true }).click();
+  await pick("Все даты");
+  await expect(period).toHaveAccessibleName("Период проверки: Все даты");
   await expect(cards).toHaveCount(count);
   await expect(cards.first()).toContainText("Дата");
   await expect(cards.first()).toContainText("Время");
   // Подпись «Работа» с временем «2 ч 30 мин» вместо «Часы 2,50 ч» (обратная связь 20.11.2026)
   await expect(cards.first()).toContainText("Работа");
-  if (await period.isVisible()) await period.click();
   await page.screenshot({
     path: `/tmp/gaika-compact-${page.url().split("/").pop()!.split("?")[0]}-${page.viewportSize()!.width}.png`,
   });

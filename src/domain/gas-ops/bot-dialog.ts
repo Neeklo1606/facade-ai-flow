@@ -38,7 +38,13 @@ export interface BotContext {
   speakerName: string;
   brigadeId: string;
   today: string;
+  /** Прошлый рабочий день по календарю (пн–сб): в понедельник это суббота */
   yesterday: string;
+  /**
+   * Дни для кнопок «За какой день?» (ADR-102): сегодня и прошлые рабочие дни, свежие первыми.
+   * Нет — только сегодня и вчера
+   */
+  recentDays?: readonly string[];
   /** Объекты бригады на сегодня из графика: первые кнопки */
   dayObjects: readonly BotObject[];
   /** Все объекты, по которым бригаде можно вносить время: поиск «Другой адрес» */
@@ -137,6 +143,10 @@ export type BotEffect =
       start: string;
       end: string;
       breakMinutes: number;
+      /** Объект, день и раздел тоже правятся (ADR-102): раньше уходило только время */
+      objectId: string;
+      day: string;
+      sectionKey: string | null;
       /** Черновик и запись на уточнении после правки уходят на проверку снова */
       resubmit: boolean;
     }
@@ -268,6 +278,66 @@ function clarifyEntries(ctx: BotContext): TimeEntry[] {
   return ctx.entries.filter((e) => e.status === "clarify");
 }
 
+/** Шаги, после которых набранное — начало новой записи, а не правка прежней */
+function finished(stage: BotStage): boolean {
+  return (
+    stage.kind === "hello" ||
+    stage.kind === "done" ||
+    stage.kind === "answered" ||
+    stage.kind === "mine"
+  );
+}
+
+/** Подпись дня кнопкой и в сводке: «Сегодня, 04.12», «Вчера, 03.12», «Ср, 02.12» */
+export function dayLabel(ctx: BotContext, day: string): string {
+  if (day === ctx.today) return `Сегодня, ${shortDay(day)}`;
+  if (day === ctx.yesterday) return `Вчера, ${shortDay(day)}`;
+  const weekday = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"][
+    new Date(`${day}T00:00:00Z`).getUTCDay()
+  ];
+  return `${weekday}, ${shortDay(day)}`;
+}
+
+/**
+ * Шаг назад (ADR-102): на каждом шаге «Назад» возвращает к предыдущему вопросу, значения
+ * остаются и видны отметкой «было». Из правки записи назад — к «Мои записи»
+ */
+function backOf(ctx: BotContext, state: BotState): BotStage {
+  const { stage, draft } = state;
+  switch (stage.kind) {
+    case "object":
+    case "mine":
+    case "answer":
+    case "answered":
+    case "done":
+      return { kind: "hello" };
+    case "search":
+    case "found":
+    case "voice":
+    case "day":
+      return { kind: "object" };
+    case "section":
+      return { kind: "day" };
+    case "time":
+      if (draft.editId) return { kind: "mine" };
+      return needsSection(ctx, draft) ? { kind: "section" } : { kind: "day" };
+    case "typed":
+    case "end":
+    case "check-time":
+    case "twin":
+      return { kind: "time" };
+    case "break":
+      return { kind: "time" };
+    case "crew":
+    case "failed":
+      return { kind: "summary" };
+    case "summary":
+      return { kind: "break" };
+    default:
+      return { kind: "hello" };
+  }
+}
+
 /** Следующий недостающий шаг. Полный дубль останавливает до сводки */
 function next(ctx: BotContext, draft: BotDraft): BotStage {
   if (!draft.objectId) return { kind: "object" };
@@ -336,7 +406,7 @@ function applyPhrase(state: BotState, text: string, ctx: BotContext, mine: strin
     candidates.map((o) => ({ id: o.id, label: o.label, ...(o.code ? { code: o.code } : {}) })),
     ctx.today,
   );
-  const base = state.stage.kind === "hello" ? blankDraft(ctx) : state.draft;
+  const base = finished(state.stage) ? blankDraft(ctx) : state.draft;
   const draft: BotDraft = {
     ...base,
     objectId: parsed.objectId ?? base.objectId,
@@ -368,7 +438,9 @@ function onText(state: BotState, text: string, ctx: BotContext): BotStep {
   if (stage.kind === "voice") return voice(state, text, false);
 
   const time = parseTimeInput(text);
-  const draft = stage.kind === "hello" ? blankDraft(ctx) : state.draft;
+  // После «Отправлено» новая фраза — новая запись (ADR-102): со старым ключом отправки порт
+  // вернул бы прежнюю запись, и новая молча терялась
+  const draft = finished(stage) ? blankDraft(ctx) : state.draft;
   const wantsEnd =
     (stage.kind === "end" || (stage.kind === "typed" && stage.field === "end")) &&
     draft.start !== null;
@@ -460,6 +532,12 @@ function sendStep(state: BotState, ctx: BotContext): BotStep {
         start: formatClock(d.start),
         end: formatClock(d.end),
         breakMinutes: d.breakMinutes,
+        objectId: d.objectId,
+        day: d.day,
+        sectionKey:
+          d.sectionKey && sectionsOf(ctx, d).some((x) => x.key === d.sectionKey)
+            ? d.sectionKey
+            : null,
         resubmit: d.editStatus === "draft" || d.editStatus === "clarify",
       }
     : {
@@ -497,6 +575,9 @@ export function botStep(state: BotState, event: BotEvent, ctx: BotContext): BotS
     return {
       state: {
         ...state,
+        // Запись ушла: следующая начинается с чистого черновика и нового ключа (ADR-102)
+        draft: blankDraft(ctx),
+        previous: null,
         stage: stage.answer
           ? { kind: "answered", number: stage.answer }
           : {
@@ -531,6 +612,15 @@ export function botStep(state: BotState, event: BotEvent, ctx: BotContext): BotS
   }
   const [kind, value = ""] = key.split(":");
   switch (kind) {
+    case "back":
+      return go(state, backOf(ctx, state), "Назад");
+    case "home":
+      return {
+        state: { stage: { kind: "hello" }, draft: blankDraft(ctx), previous: null, error: null },
+        mine: "В начало",
+        notes: [],
+        effect: null,
+      };
     case "enter":
       return {
         state: { stage: { kind: "object" }, draft: blankDraft(ctx), previous: null, error: null },
@@ -564,9 +654,13 @@ export function botStep(state: BotState, event: BotEvent, ctx: BotContext): BotS
       return go(state, next(ctx, { ...draft, ...patch }), object.label, patch);
     }
     case "day": {
-      const day = value === "yesterday" ? ctx.yesterday : ctx.today;
-      const label = value === "yesterday" ? `Вчера, ${shortDay(day)}` : `Сегодня, ${shortDay(day)}`;
-      return go(state, next(ctx, { ...draft, day }), label, { day });
+      const day =
+        value === "yesterday"
+          ? ctx.yesterday
+          : value === "today" || !/^\d{4}-\d{2}-\d{2}$/.test(value)
+            ? ctx.today
+            : value;
+      return go(state, next(ctx, { ...draft, day }), dayLabel(ctx, day), { day });
     }
     case "range": {
       const [from, to] = value.split("-").map(Number) as [number, number];
@@ -685,7 +779,7 @@ export function summaryOf(state: BotState, ctx: BotContext): SummaryView {
     rows: [
       ["Объект", object?.label ?? "–"],
       ...sectionRow(ctx, d),
-      ["День", d.day ? `${d.day === ctx.today ? "Сегодня" : "Вчера"}, ${shortDay(d.day)}` : "–"],
+      ["День", d.day ? dayLabel(ctx, d.day) : "–"],
       ["Время", d.start !== null && d.end !== null ? intervalLabel(d.start, d.end) : "–"],
       ["Перерыв", `${d.breakMinutes ?? 0} мин`],
       ["Состав", crewText(ctx, d)],
@@ -703,11 +797,26 @@ const COMPOSER_FREE = {
 export function botReply(state: BotState, ctx: BotContext): BotReply {
   const { stage, draft, previous, error } = state;
   const busy = busyOf(ctx, draft);
+  // «Назад» и «В начало» на каждом шаге, кроме приветствия (ADR-102, обратная связь 03.12)
+  const nav = (r: Omit<BotReply, "composer"> & { composer?: BotReply["composer"] }) =>
+    stage.kind === "hello"
+      ? r.groups
+      : [
+          ...r.groups,
+          {
+            cols: 2 as const,
+            keys: [
+              { id: "back", label: "Назад" },
+              { id: "home", label: "В начало" },
+            ],
+          },
+        ];
   const reply = (
     r: Omit<BotReply, "composer"> & { composer?: BotReply["composer"] },
   ): BotReply => ({
     composer: COMPOSER_FREE,
     ...r,
+    groups: nav(r),
     ...(error ? { text: error, danger: true } : {}),
   });
 
@@ -728,19 +837,31 @@ export function botReply(state: BotState, ctx: BotContext): BotReply {
         ],
       });
     }
-    case "object":
+    case "object": {
+      // Сначала объекты на сегодня, затем остальные объекты бригады (ADR-102): без графика
+      // и назначений на день кнопок не было вовсе, хотя объекты бригады в базе есть
+      const offered = [
+        ...ctx.dayObjects,
+        ...ctx.allowed.filter((o) => !ctx.dayObjects.some((d) => d.id === o.id)),
+      ].slice(0, DAY_OBJECTS_MAX);
+      const more = ctx.allowed.length > offered.length;
       return reply({
         text:
-          ctx.dayObjects.length > 0
+          offered.length > 0
             ? "Выберите объект."
-            : "На сегодня объектов не назначено. Нажмите «Другой адрес» и найдите свой.",
-        ...(ctx.dayObjects.length > 0
-          ? { hint: `Объекты бригады на сегодня, ${shortDay(ctx.today)}.` }
+            : "За бригадой пока нет объектов. Менеджер назначает бригаду на объект на сайте: «Объекты» → объект → раздел «Бригады».",
+        ...(offered.length > 0
+          ? {
+              hint:
+                ctx.dayObjects.length > 0
+                  ? `Сначала объекты на сегодня, ${shortDay(ctx.today)}.${more ? " Остальные найдёт «Другой адрес»." : ""}`
+                  : `Объекты бригады.${more ? " Остальные найдёт «Другой адрес»." : ""}`,
+            }
           : {}),
         groups: [
           {
             keys: [
-              ...ctx.dayObjects.slice(0, DAY_OBJECTS_MAX).map((o) => ({
+              ...offered.map((o) => ({
                 id: `obj:${o.id}`,
                 label: o.label,
                 ...(o.code ? { sub: o.code } : {}),
@@ -748,11 +869,12 @@ export function botReply(state: BotState, ctx: BotContext): BotReply {
                 pick: { kind: "object" as const, value: o.id },
               })),
               { id: "voice", label: "Сказать голосом", tour: "bot-voice" },
-              { id: "search", label: "Другой адрес" },
+              ...(offered.length > 0 ? [{ id: "search", label: "Другой адрес" }] : []),
             ],
           },
         ],
       });
+    }
     case "search":
       return reply({
         text: "Напишите улицу, населённый пункт или код объекта. Ищу среди объектов бригады.",
@@ -795,14 +917,16 @@ export function botReply(state: BotState, ctx: BotContext): BotReply {
         text: "За какой день?",
         groups: [
           {
-            keys: [
-              { id: "day:today", label: `Сегодня, ${shortDay(ctx.today)}` },
-              {
-                id: "day:yesterday",
-                label: `Вчера, ${shortDay(ctx.yesterday)}`,
-                sub: "внесено позже",
-              },
-            ],
+            keys: (ctx.recentDays?.length
+              ? ctx.recentDays
+              : [ctx.today, ...(ctx.yesterday !== ctx.today ? [ctx.yesterday] : [])]
+            ).map((day) =>
+              day === ctx.today
+                ? { id: "day:today", label: dayLabel(ctx, day) }
+                : day === ctx.yesterday
+                  ? { id: "day:yesterday", label: dayLabel(ctx, day), sub: "внесено позже" }
+                  : { id: `day:${day}`, label: dayLabel(ctx, day), sub: "внесено позже" },
+            ),
           },
         ],
       });
