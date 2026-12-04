@@ -854,7 +854,7 @@ export function botReply(state: BotState, ctx: BotContext): BotReply {
           ? {
               hint:
                 ctx.dayObjects.length > 0
-                  ? `Сначала объекты на сегодня, ${shortDay(ctx.today)}.${more ? " Остальные найдёт «Другой адрес»." : ""}`
+                  ? `Объекты бригады на сегодня, ${shortDay(ctx.today)}.${offered.length > ctx.dayObjects.length ? " Ниже другие объекты бригады." : ""}${more ? " Остальные найдёт «Другой адрес»." : ""}`
                   : `Объекты бригады.${more ? " Остальные найдёт «Другой адрес»." : ""}`,
             }
           : {}),
