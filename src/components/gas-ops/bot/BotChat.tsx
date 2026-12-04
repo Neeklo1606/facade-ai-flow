@@ -41,7 +41,7 @@ import { useForcedState } from "@/lib/screen-state";
 import { cn } from "@/lib/utils";
 import { BotBubble, ChatHeader, Composer, Key, Keys, MyBubble, SystemNote } from "./parts";
 import { ParseStages, VoiceRecorder } from "./VoiceInput";
-import { workingDaysBack } from "@/domain/gas-ops/max-link";
+import { workingDaysBack } from "@/api/gas-ops";
 
 const DAY_OBJECTS_MAX = 6;
 

@@ -6,6 +6,17 @@
  * и руководителю. Заголовок экрана (h1) рисует шапка оболочки на телефоне, с планшета он здесь.
  */
 import { showDemoMarks } from "@/lib/cabinet";
+import { hasDemoChanges } from "@/lib/gas-ops/use-gas-ops";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowDown,
@@ -97,8 +108,17 @@ export function StartScreen() {
   const [busy, setBusy] = useState(false);
 
   // Показ всегда с чистых данных вкладки; роль и экран первого шага ставит тур
-  const show = async () => {
+  /*
+   * Показ идёт по исходным данным демо и начинается со сброса. Если в демо уже вносили или
+   * принимали записи, сначала спрашиваем: раньше кнопка молча стирала всё показанное (04.12)
+   */
+  const [askShow, setAskShow] = useState(false);
+  const show = async (confirmed = false) => {
     if (busy) return;
+    if (!confirmed && hasDemoChanges()) {
+      setAskShow(true);
+      return;
+    }
     setBusy(true);
     try {
       await startShow(actions.reset);
@@ -129,7 +149,22 @@ export function StartScreen() {
 
   return (
     <div className="flex flex-col gap-section pb-4 lg:gap-12">
-      <Lead onStart={show} onRoles={openRoles} busy={busy} />
+      <Lead onStart={() => void show()} onRoles={openRoles} busy={busy} />
+      <AlertDialog open={askShow} onOpenChange={setAskShow}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Начать показ с исходных данных?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Показ идёт по готовой неделе демо. Записи и решения, внесённые в этой вкладке,
+              удалятся.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Оставить мои данные</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void show(true)}>Начать показ</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Flow onRole={(role) => void switchRole(role, { stay: true })} />
       <Roles onPick={(role) => void switchRole(role)} />
       <Contract />

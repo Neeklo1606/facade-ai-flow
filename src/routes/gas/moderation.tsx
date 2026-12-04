@@ -482,6 +482,15 @@ function ModerationPage() {
               : toast.error(result.message),
           )
       }
+      onReopen={() =>
+        void actions.undoReview(current.entry.id).then((result) =>
+          result.ok
+            ? toast.success(`${current.entry.number} снова на проверке`, {
+                description: "Можно исправить, принять или отклонить заново.",
+              })
+            : toast.error(result.message),
+        )
+      }
       onCorrect={(input) => correct(current, input)}
       onClose={() => setSheetOpen(false)}
     />

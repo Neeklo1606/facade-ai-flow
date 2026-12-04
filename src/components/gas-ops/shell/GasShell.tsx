@@ -225,6 +225,8 @@ function GasShellFrame({ children }: { children: ReactNode }) {
             id="gas-main"
             className={cn("gas-content min-w-0 flex-1", botOnly ? "pb-safe" : "pb-inset lg:pb-12")}
           >
+            {/* Бригадир на компьютере: свои вкладки вместо меню менеджера (проверка 04.12) */}
+            {field ? <FieldDesktopTabs pathname={pathname} /> : null}
             {/* Бот на телефоне: шапка чата вместо шапки экрана */}
             <div className={screen.key === "foreman" ? "max-lg:hidden" : undefined}>
               <GasScreenHeader screen={screen} />
@@ -1395,6 +1397,50 @@ function GasBottomNav({ pathname }: { pathname: string }) {
       onSelect={(item) => stack.select(defs.find((d) => d.key === item.key)!)}
       className="lg:hidden"
     />
+  );
+}
+
+/**
+ * Вкладки полевой роли на компьютере (проверка 04.12): у бригадира нет меню «Разделы», и на
+ * компьютере без нижней панели телефона он не мог перейти к боту и своим записям. Те же
+ * разделы, что в нижней панели телефона, строкой над экраном
+ */
+function FieldDesktopTabs({ pathname }: { pathname: string }) {
+  const actor = useGasActor();
+  const foreman = actor.role === "foreman";
+  const tabs = ROLE_TABS[actor.role].map(gasScreen);
+  if (!tabs.length) return null;
+  const items = [
+    ...tabs.map((tab) => ({
+      key: tab.key,
+      to: tab.to,
+      label: (foreman ? FOREMAN_TAB_LABEL[tab.key] : undefined) ?? tab.short,
+      active: isActive(tab, pathname),
+    })),
+    {
+      key: "more",
+      to: GAS_MORE_TAB.root,
+      label: foreman ? "Профиль" : "Ещё",
+      active: pathname.startsWith(GAS_MORE_TAB.root),
+    },
+  ];
+  return (
+    <nav aria-label="Разделы бригадира" className="pt-4 max-lg:hidden">
+      <ul className="seg w-fit">
+        {items.map((item) => (
+          <li key={item.key}>
+            <Link
+              to={item.to}
+              aria-current={item.active ? "page" : undefined}
+              className="seg-item focus-ring"
+              data-active={item.active || undefined}
+            >
+              {item.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

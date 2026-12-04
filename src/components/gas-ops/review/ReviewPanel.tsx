@@ -58,6 +58,7 @@ export function ReviewPanel({
   onDecide,
   onCorrect,
   onUndoAuto,
+  onReopen,
   onClose,
 }: {
   view: EntryView;
@@ -71,6 +72,11 @@ export function ReviewPanel({
   onCorrect: (input: CorrectInput) => Promise<DecideResult>;
   /** Вернуть автоматически принятую запись в очередь (до закрытия недели) */
   onUndoAuto?: () => void;
+  /**
+   * Вернуть принятую вручную запись на проверку (проверка 04.12): исправить или отклонить
+   * её можно и после «Принять», пока неделя не закрыта. Тост «Отменить» живёт 6 секунд
+   */
+  onReopen?: () => void;
   onClose?: () => void;
 }) {
   const { entry } = view;
@@ -127,9 +133,20 @@ export function ReviewPanel({
             </button>
           </>
         ) : decided ? (
-          <p className="flex min-h-12 flex-1 items-center px-3 text-body text-text-2">
-            Принято и учтено в недельном отчёте.
-          </p>
+          <>
+            <p className="flex min-h-12 min-w-0 flex-1 items-center px-3 text-body text-text-2">
+              Принято и учтено в недельном отчёте.
+            </p>
+            {onReopen ? (
+              <button
+                type="button"
+                onClick={onReopen}
+                className="inline-flex h-12 shrink-0 items-center justify-center rounded-control border border-line-2 px-4 text-body focus-ring press-98"
+              >
+                Вернуть на проверку
+              </button>
+            ) : null}
+          </>
         ) : (
           <>
             <button

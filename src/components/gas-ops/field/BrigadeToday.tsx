@@ -20,9 +20,12 @@ import {
   Clock3,
   MessageCircleQuestion,
   Mic,
+  Pencil,
   Plus,
   Repeat,
 } from "lucide-react";
+import { toast } from "@/lib/toast";
+import { workingContour } from "@/lib/cabinet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   busyLine,
@@ -693,6 +696,8 @@ export function BrigadeToday() {
                   entry={entry}
                   focused={focus === entry.id}
                   onAnswer={actions.answerClarify}
+                  onSubmit={actions.submitEntry}
+                  onUpdate={actions.updateEntry}
                 />
               ))}
           </ul>
@@ -704,7 +709,9 @@ export function BrigadeToday() {
         className="mono-row focus-ring self-start rounded-pill type-label text-ink-2"
       >
         <Bot className="size-5" aria-hidden />
-        Тот же ввод в боте MAX: демо, канал не подключён
+        {workingContour
+          ? "Тот же ввод в боте MAX"
+          : "Тот же ввод в боте MAX: демо, канал не подключён"}
       </Link>
     </div>
   );
@@ -719,17 +726,68 @@ function Fact({ term, value }: { term: string; value: React.ReactNode }) {
   );
 }
 
+type Done = { ok: true } | { ok: false; message: string };
+
 function MyEntry({
   entry,
   focused,
   onAnswer,
+  onSubmit,
+  onUpdate,
 }: {
   entry: FieldEntry;
   focused: boolean;
   onAnswer: (input: { id: string; text: string }) => Promise<{ ok: boolean; message?: string }>;
+  /** Черновик на проверку (проверка 04.12: черновик был тупиком) */
+  onSubmit?: (id: string) => Promise<Done>;
+  /** Исправить время записи до проверки */
+  onUpdate?: (input: {
+    id: string;
+    start: string;
+    end: string;
+    breakMinutes: number;
+  }) => Promise<Done>;
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [timeText, setTimeText] = useState(
+    entry.startMinutes !== null && entry.endMinutes !== null
+      ? `${formatClock(entry.startMinutes)}-${formatClock(entry.endMinutes)}`
+      : "",
+  );
+  const [pause, setPause] = useState(String(entry.breakMinutes));
+  const [editError, setEditError] = useState<string | null>(null);
+  const editable =
+    (entry.status === "draft" || entry.status === "pending") &&
+    entry.startMinutes !== null &&
+    entry.endMinutes !== null;
+  const saveTime = async () => {
+    if (!onUpdate) return;
+    const parsed = parseTimeInput(timeText);
+    const minutes = Number(pause);
+    if (parsed.kind !== "range") {
+      setEditError("Напишите время работы, например 8-17.");
+      return;
+    }
+    if (!Number.isFinite(minutes) || minutes < 0) {
+      setEditError("Перерыв в минутах, например 60.");
+      return;
+    }
+    const result = await onUpdate({
+      id: entry.id,
+      start: formatClock(parsed.start),
+      end: formatClock(parsed.end),
+      breakMinutes: minutes,
+    });
+    if (!result.ok) {
+      setEditError(result.message);
+      return;
+    }
+    setEditError(null);
+    setEditing(false);
+    toast.success(`${entry.number}: время исправлено`);
+  };
   const ref = useRef<HTMLLIElement>(null);
   // «Открыть существующую запись»: запись прокручивается в вид и подсвечена
   useEffect(() => {
@@ -792,6 +850,64 @@ function MyEntry({
           >
             Отправить ответ
           </Button>
+        </div>
+      ) : null}
+      {editing ? (
+        <div className="flex flex-col gap-2 mono-inset">
+          <div className="grid grid-cols-[minmax(0,1fr)_112px] items-end gap-2">
+            <FormField label="Время работы" error={editError}>
+              {(props) => (
+                <input
+                  {...props}
+                  autoFocus
+                  value={timeText}
+                  onChange={(event) => setTimeText(event.target.value)}
+                  className="mono-input focus-ring"
+                  placeholder="8-17"
+                />
+              )}
+            </FormField>
+            <FormField label="Перерыв">
+              {(props) => (
+                <input
+                  {...props}
+                  inputMode="numeric"
+                  value={pause}
+                  onChange={(event) => setPause(event.target.value.replace(/\D/g, ""))}
+                  className="mono-input focus-ring"
+                />
+              )}
+            </FormField>
+          </div>
+          <div className="flex gap-2">
+            <Button field onClick={() => void saveTime()}>
+              Сохранить
+            </Button>
+            <Button field variant="secondary" onClick={() => setEditing(false)}>
+              Отмена
+            </Button>
+          </div>
+        </div>
+      ) : editable && (onUpdate || onSubmit) ? (
+        <div className="flex flex-wrap gap-2">
+          {entry.status === "draft" && onSubmit ? (
+            <Button
+              field
+              onClick={async () => {
+                const result = await onSubmit(entry.id);
+                if (result.ok) toast.success(`${entry.number} отправлена на проверку`);
+                else toast.error(result.message);
+              }}
+            >
+              Отправить на проверку
+            </Button>
+          ) : null}
+          {onUpdate ? (
+            <Button field variant="secondary" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden />
+              Исправить время
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </li>
