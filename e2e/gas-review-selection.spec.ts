@@ -13,11 +13,14 @@ test("выбор видимых часов, даты, подтверждение
   const name = await first.getAttribute("aria-label");
   await first.check();
   await expect(page.getByRole("status").filter({ hasText: "Выбрано:" })).toHaveText("Выбрано: 1");
-  const period = page.getByRole("button", { name: "Настроить период проверки" });
-  if (await period.isVisible()) await period.click();
-  await page.getByLabel("Дата с", { exact: true }).fill("2040-01-01");
+  // Период, где записей нет (ADR-101): выбор снимается, иначе приняли бы невидимую запись
+  const period = page.getByRole("button", { name: /^Период проверки:/ });
+  const quick = page.getByRole("list", { name: "Быстрый выбор периода" });
+  await period.click();
+  await quick.getByRole("button", { name: "Прошлая неделя", exact: true }).click();
   await expect(page.getByText("По фильтрам ничего нет")).toBeVisible();
-  await page.getByLabel("Дата с", { exact: true }).fill("");
+  await period.click();
+  await quick.getByRole("button", { name: "Все даты", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: name! })).not.toBeChecked();
   await page.getByRole("checkbox", { name: name! }).check();
   await expectA11y(page, "выбор записей проверки");

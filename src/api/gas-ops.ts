@@ -973,3 +973,6 @@ export type { StaffRow } from "@/domain/gas-ops/staff";
 export function useGasWeekFrom(): string {
   return useGasSnapshot().week.from;
 }
+
+/** Сегодня и прошлые рабочие дни для «За какой день?» бота (ADR-102) */
+export { workingDaysBack } from "@/domain/gas-ops/max-link";

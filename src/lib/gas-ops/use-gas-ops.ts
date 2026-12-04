@@ -13,6 +13,7 @@ import { dataSource } from "@/api/config";
 import {
   getServerSnapshotFor,
   getSnapshot,
+  hasDemoChanges,
   hydrate,
   setContour,
   subscribe,
@@ -195,3 +196,5 @@ export function useGasAction(): <T>(
     [port],
   );
 }
+
+export { hasDemoChanges };

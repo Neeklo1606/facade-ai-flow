@@ -6,7 +6,7 @@ import { CalendarDays, CheckCheck, ChevronDown, ClipboardCheck, Inbox, X } from 
 import { ModeSuggestion } from "@/components/gas-ops/review/ModeSuggestion";
 import { QueueCard } from "@/components/gas-ops/review/QueueCard";
 import { ReviewSummary } from "@/components/gas-ops/review/ReviewSummary";
-import { DateInput } from "@/components/ui/kit/date-input";
+import { PeriodPicker } from "@/components/ui/kit/period-picker";
 import {
   ReviewPanel,
   type CorrectInput,
@@ -150,7 +150,6 @@ function ModerationPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const bulkLock = useRef(false);
   const desktop = useIsDesktop();
-  const [periodOpen, setPeriodOpen] = useState(false);
   const floatingBottom = useFloatingBottom();
   const directory = useGasDirectory();
   const params = Route.useSearch();
@@ -483,6 +482,15 @@ function ModerationPage() {
               : toast.error(result.message),
           )
       }
+      onReopen={() =>
+        void actions.undoReview(current.entry.id).then((result) =>
+          result.ok
+            ? toast.success(`${current.entry.number} снова на проверке`, {
+                description: "Можно исправить, принять или отклонить заново.",
+              })
+            : toast.error(result.message),
+        )
+      }
       onCorrect={(input) => correct(current, input)}
       onClose={() => setSheetOpen(false)}
     />
@@ -543,30 +551,19 @@ function ModerationPage() {
   };
   const byObject = count((v) => v.entry.objectId);
   const byBrigade = count((v) => v.entry.brigadeId);
-  const periodText =
-    from || to
-      ? `${from ? from.slice(8, 10) + "." + from.slice(5, 7) : "начало"}–${to ? to.slice(8, 10) + "." + to.slice(5, 7) : "конец"}`
-      : "все даты";
   /*
-   * Период на компьютере — чип в строке счётчиков, поля раскрываются над очередью по нажатию.
-   * Постоянная строка полей сдвигала первую карточку на 1440 ниже 200 px (ADR-061, приёмка T8)
+   * Период — тот же выбор, что в «Журнале» (ADR-101, обратная связь 03.12 «календари разные»):
+   * чип, окно рядом с ним с быстрыми вариантами и календарём диапазоном. Раньше по чипу
+   * раскрывалась панель «Дата с / Дата по» над очередью
    */
   const periodChip = (
-    <button
-      type="button"
-      aria-label="Настроить период проверки"
-      aria-expanded={periodOpen}
-      aria-controls="review-period"
-      data-active={from || to ? true : undefined}
-      onClick={() => setPeriodOpen((value) => !value)}
-      className="filter-chip filter-chip-sm focus-ring"
-    >
-      <CalendarDays aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 truncate">
-        {periodText.charAt(0).toUpperCase() + periodText.slice(1)}
-      </span>
-      <ChevronDown aria-hidden className="filter-chip-caret size-4 shrink-0" />
-    </button>
+    <PeriodPicker
+      label="Период проверки"
+      className="filter-chip-sm"
+      value={{ from, to }}
+      onChange={(next) => setPeriod(next.from, next.to)}
+      today={week.today}
+    />
   );
   const filters = (compact: boolean) => (
     <FilterRow active={activeFilters} onReset={resetFilters}>
@@ -769,53 +766,6 @@ function ModerationPage() {
           {filters(true)}
         </div>
       )}
-      {periodOpen ? (
-        <div
-          id="review-period"
-          className="mb-3 flex flex-wrap items-end gap-3"
-          role="group"
-          aria-label="Период проверки"
-        >
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-meta text-text-2 sm:max-w-48">
-            Дата с
-            <DateInput
-              aria-label="Дата с"
-              value={from}
-              max={to || undefined}
-              onChange={setFrom}
-              clearable
-            />
-          </label>
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-meta text-text-2 sm:max-w-48">
-            Дата по
-            <DateInput
-              aria-label="Дата по"
-              value={to}
-              min={from || undefined}
-              onChange={setTo}
-              clearable
-            />
-          </label>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <Button variant="secondary" onClick={() => setPeriod(week.from, week.to)}>
-              Неделя отчёта
-            </Button>
-            <Button variant="quiet" onClick={() => setPeriod("", "")}>
-              Все даты
-            </Button>
-            <span className="text-meta text-text-3">
-              {!from && !to ? "Все даты · " : "Период задан · "}неделя {week.from.slice(8, 10)}.
-              {week.from.slice(5, 7)}–{week.to.slice(8, 10)}.{week.to.slice(5, 7)}.
-              {week.to.slice(0, 4)}
-            </span>
-          </div>
-          {from && to && from > to ? (
-            <p role="alert" className="text-meta text-warn">
-              Начало периода позже окончания
-            </p>
-          ) : null}
-        </div>
-      ) : null}
       {pickable.length && !desktop ? (
         <div className="mb-2 flex flex-wrap items-center gap-3">{selectAll}</div>
       ) : null}

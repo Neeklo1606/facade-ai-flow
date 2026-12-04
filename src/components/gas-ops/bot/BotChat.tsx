@@ -41,6 +41,7 @@ import { useForcedState } from "@/lib/screen-state";
 import { cn } from "@/lib/utils";
 import { BotBubble, ChatHeader, Composer, Key, Keys, MyBubble, SystemNote } from "./parts";
 import { ParseStages, VoiceRecorder } from "./VoiceInput";
+import { workingDaysBack } from "@/api/gas-ops";
 
 const DAY_OBJECTS_MAX = 6;
 
@@ -92,7 +93,9 @@ export function BotChat({
       speakerName,
       brigadeId,
       today: week.today,
-      yesterday: week.yesterday,
+      // Прошлые рабочие дни по календарю, как в MAX (ADR-102)
+      yesterday: workingDaysBack(week.today, 2)[1]!,
+      recentDays: workingDaysBack(week.today, 4),
       dayObjects,
       allowed,
       entries: views.map((v) => v.entry),
@@ -104,7 +107,6 @@ export function BotChat({
       speakerName,
       brigadeId,
       week.today,
-      week.yesterday,
       dayObjects,
       allowed,
       views,
@@ -175,6 +177,9 @@ export function BotChat({
         start: effect.start,
         end: effect.end,
         breakMinutes: effect.breakMinutes,
+        objectId: effect.objectId,
+        day: effect.day,
+        sectionKey: effect.sectionKey,
         // Правка не бригадиром идёт в журнал с причиной (правило порта)
         comment: isForeman ? undefined : "Исправлено в боте бригадира до проверки",
       });

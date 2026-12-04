@@ -27,7 +27,11 @@ export function useRoleSwitch(): (
       if (!options?.stay) void navigate({ to: gasScreen(ROLE_HOME[role]).to });
       // Короткое подтверждение: полоса показа и аватар и так говорят, чьими глазами смотрим (L3)
       // Тур говорит о роли сам в подсказке шага: тост закрыл бы её на телефоне
-      if (!options?.quiet)
+      // На телефоне тост ложился на «Далее» тура и панель «Принять» (проверка 04.12): там роль
+      // видна в шапке, тост не нужен
+      const phone =
+        typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+      if (!options?.quiet && !phone)
         toast.success(`Вы смотрите как ${ROLE_LABEL[role].toLowerCase()}`, { duration: 2000 });
       return true;
     },

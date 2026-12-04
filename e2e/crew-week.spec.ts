@@ -42,16 +42,18 @@ async function acceptAll(page: import("@playwright/test").Page) {
     const bulk = reasons.getByRole("button", { name: /^Принять все \d+ как есть$/ }).first();
     if (!(await bulk.isVisible().catch(() => false))) break;
     await bulk.click();
-    await reasons
-      .getByLabel(/^Причина для всех/)
-      .last()
-      .fill("Бригада работала по другому графику");
+    // Причина подтверждается кнопкой «Принять» (ADR-103), Enter в поле — то же
+    const shared = reasons.getByLabel(/^Причина для всех/).last();
+    await shared.fill("Бригада работала по другому графику");
+    await shared.press("Enter");
   }
   for (;;) {
     const one = reasons.getByRole("button", { name: "Принять как есть" }).first();
     if (!(await one.isVisible().catch(() => false))) break;
     await one.click();
-    await reasons.getByLabel("Причина", { exact: true }).last().fill("Согласовано с заказчиком");
+    const reason = reasons.getByLabel("Причина", { exact: true }).last();
+    await reason.fill("Согласовано с заказчиком");
+    await reason.press("Enter");
   }
 }
 

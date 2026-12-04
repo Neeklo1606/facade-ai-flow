@@ -38,6 +38,7 @@ import type {
   GasMessengerStore,
   InboundEvent,
   MessengerChannel,
+  OutboundButton,
   OutboundMessenger,
 } from "@/ports/messenger";
 import { GasAccessError, callGasMethod } from "./gas-ops-server";
@@ -57,8 +58,24 @@ export const HELP_TEXT = [
   "• Можно написать одной фразой: «Ленина 5, вчера 8:00-17:00, перерыв 30».",
   "• «Мои записи»: последние записи бригады и их статус.",
   "• Менеджер спросил уточнение: ответьте прямо здесь.",
-  "Начать заново: /start",
+  "• «Назад» и «В начало» есть на каждом шаге.",
+  "Начать заново: /start или слово «меню».",
 ].join("\n");
+
+/**
+ * Набранное «/start», «/menu», «меню», «отмена» — запуск с начала (ADR-102). MAX присылает
+ * команду меню обычным текстом: раньше бот искал «/start» как адрес или отправлял его
+ * менеджеру ответом на уточнение. «/start КОД» — привязка по коду, как ссылка-приглашение
+ */
+export function asStart(event: InboundEvent): InboundEvent {
+  if (event.kind !== "text") return event;
+  const text = event.payload.trim();
+  const start = /^\/start(?:@\S+)?(?:\s+(\S+))?$/i.exec(text);
+  if (start) return { ...event, kind: "start", payload: start[1] ?? "" };
+  if (/^(\/menu|\/cancel|меню|отмена|в начало|начать заново)$/i.test(text))
+    return { ...event, kind: "start", payload: "" };
+  return event;
+}
 
 const isHelp = (event: InboundEvent) =>
   event.kind === "text" && /^\/(help|помощь)\b/i.test(event.payload.trim());
@@ -87,14 +104,15 @@ const toBotEvent = (event: InboundEvent): BotEvent | null =>
       ? { type: "text", text: event.payload }
       : null;
 
-export async function handleInbound(deps: MaxDeps, event: InboundEvent): Promise<MaxOutcome> {
-  if (!(await deps.state.claim(event))) return { status: "duplicate" };
+export async function handleInbound(deps: MaxDeps, received: InboundEvent): Promise<MaxOutcome> {
+  if (!(await deps.state.claim(received))) return { status: "duplicate" };
+  const event = asStart(received);
   // Нажатие принято: канал убирает часики. Сбой подтверждения не мешает обработке
   if (event.callbackId && deps.messenger.answerCallback) {
     await deps.messenger.answerCallback(event.callbackId).catch(() => undefined);
   }
   // Ответ всегда уходит тому аккаунту, что написал: до привязки пользователя системы нет
-  const say = (toUserId: string, text: string, buttons: { label: string; callback: string }[]) =>
+  const say = (toUserId: string, text: string, buttons: OutboundButton[]) =>
     deps.messenger.send({
       key: `reply|${event.externalId}`,
       toUserId,
@@ -132,7 +150,12 @@ export async function handleInbound(deps: MaxDeps, event: InboundEvent): Promise
   };
   let { snapshot, ctx } = await read();
   if (!ctx) {
-    await say(userId, NOT_FOREMAN_TEXT, []);
+    const office = officeReply(snapshot, userId, deps.siteUrl);
+    await say(
+      userId,
+      isHelp(event) ? `${office.text}\n\n${NOT_FOREMAN_TEXT}` : office.text,
+      office.buttons,
+    );
     return { status: "not-foreman" };
   }
 
@@ -156,7 +179,14 @@ export async function handleInbound(deps: MaxDeps, event: InboundEvent): Promise
     notes.push(...step.notes);
     state = step.state;
     if (step.effect) {
-      const answer = await perform(deps.store, userId, snapshot, ctx.brigadeId, step.effect);
+      // Непредвиденный сбой не оставляет бригадира без ответа (ADR-102): событие уже принято,
+      // повтор доставки MAX сочтёт дублем, поэтому отвечаем «не отправлено» с кнопками шага
+      const answer = await perform(deps.store, userId, snapshot, ctx.brigadeId, step.effect).catch(
+        (error: unknown): Performed => {
+          console.error("[max] действие бота не выполнено", error);
+          return { ok: false, message: "Сбой на сервере. Попробуйте ещё раз через минуту." };
+        },
+      );
       if (answer.ok && answer.entry) entryId = answer.entry.id;
       ({ snapshot, ctx } = await read());
       const after = botStep(
@@ -188,6 +218,40 @@ export async function handleInbound(deps: MaxDeps, event: InboundEvent): Promise
 }
 
 /**
+ * Менеджер, администратор, руководитель пишут боту (ADR-102): вместо глухого текста — сколько
+ * записей ждёт проверки и ссылки на «Проверку» и табель
+ */
+export function officeReply(
+  snapshot: { users: { id: string; role: string; name: string }[]; entries: TimeEntry[] },
+  userId: string,
+  siteUrl: string | undefined,
+): { text: string; buttons: OutboundButton[] } {
+  const user = snapshot.users.find((u) => u.id === userId);
+  const pending = snapshot.entries.filter((e) => e.status === "pending").length;
+  const clarify = snapshot.entries.filter((e) => e.status === "clarify").length;
+  const site = siteUrl?.replace(/\/+$/, "");
+  const lines = [
+    `Добрый день${user ? `, ${user.name}` : ""}.`,
+    pending > 0 ? `Ждут проверки: ${pending}.` : "Новых записей на проверку нет.",
+    ...(clarify > 0 ? [`На уточнении у бригадиров: ${clarify}.`] : []),
+    "Время бот принимает от бригадира. Новые записи пришлю сюда сам.",
+  ];
+  return {
+    text: lines.join("\n"),
+    buttons: site
+      ? [
+          {
+            label: pending > 0 ? `Проверка (${pending})` : "Проверка",
+            to: `${site}/gas/moderation`,
+          },
+          { label: "Табель", to: `${site}/gas/tabel` },
+          { label: "Журнал", to: `${site}/gas/entries` },
+        ]
+      : [],
+  };
+}
+
+/**
  * Новая запись из бота ждёт проверки: менеджерам и администраторам с привязанным MAX уходит
  * короткое сообщение со ссылкой на «Проверку». Автопринятая запись никого не тревожит.
  * Сбой отправки не мешает бригадиру: запись уже сохранена
@@ -206,7 +270,7 @@ async function notifyReviewers(
   const links = await deps.state.links();
   const reviewers = snapshot.users.filter(
     (u) =>
-      (u.role === "manager" || u.role === "admin") &&
+      (u.role === "manager" || u.role === "admin" || u.role === "director") &&
       links.some((l) => l.userId === u.id && l.maxUserId !== null),
   );
   if (!reviewers.length) return;
@@ -254,7 +318,15 @@ async function perform(
     }
     if (effect.kind === "update") {
       let entry = await call("updateEntry", [
-        { id: effect.id, start: effect.start, end: effect.end, breakMinutes: effect.breakMinutes },
+        {
+          id: effect.id,
+          start: effect.start,
+          end: effect.end,
+          breakMinutes: effect.breakMinutes,
+          objectId: effect.objectId,
+          day: effect.day,
+          sectionKey: effect.sectionKey,
+        },
       ]);
       if (effect.resubmit) entry = await call("submitEntry", [effect.id]);
       return { ok: true, entry };

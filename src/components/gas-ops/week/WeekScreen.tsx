@@ -538,6 +538,7 @@ function ReasonGroup({
   onChange: (keys: string[], value: string | null) => void;
 }) {
   const [all, setAll] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
   const shown = all ? reasons : reasons.slice(0, GROUP_PREVIEW);
   const acceptable = reasons[0]?.acceptable ?? false;
   const keys = reasons.map((r) => r.key);
@@ -554,36 +555,33 @@ function ReasonGroup({
           <h4 className="type-label text-ink">
             {KIND_TITLE[kind]} <span className="text-ink-3 tnum">{reasons.length}</span>
           </h4>
-          {acceptable && editable && shared === undefined ? (
+          {acceptable && editable && shared === undefined && !groupOpen ? (
             <button
               type="button"
               className="min-h-11 type-label underline underline-offset-4 focus-ring lg:min-h-control-sm"
-              onClick={() => onChange(keys, "")}
+              onClick={() => setGroupOpen(true)}
             >
               Принять все {reasons.length} как есть
             </button>
           ) : null}
         </div>
       ) : null}
-      {reasons.length > 1 && shared !== undefined ? (
-        <div className="mb-2 flex flex-col gap-2 mono-inset lg:flex-row lg:items-end">
-          <FormField
+      {reasons.length > 1 && (groupOpen || shared !== undefined) ? (
+        <div className="mb-2 mono-inset">
+          <AcceptReason
             label={`Причина для всех ${reasons.length}`}
-            error={shared.trim() ? null : "Без причины не принимается"}
-          >
-            {(props) => (
-              <input
-                {...props}
-                className="mono-input focus-ring lg:min-w-96"
-                value={shared}
-                onChange={(event) => onChange(keys, event.target.value)}
-                placeholder="Например, бригады работали по другому графику"
-              />
-            )}
-          </FormField>
-          <Button variant="quiet" onClick={() => onChange(keys, null)}>
-            Не принимать
-          </Button>
+            placeholder="Например, бригады работали по другому графику"
+            saved={shared}
+            editable={editable}
+            onSave={(text) => {
+              onChange(keys, text);
+              setGroupOpen(false);
+            }}
+            onDrop={() => {
+              onChange(keys, null);
+              setGroupOpen(false);
+            }}
+          />
         </div>
       ) : null}
       <ul className="flex flex-col divide-y divide-line">
@@ -592,7 +590,7 @@ function ReasonGroup({
             key={reason.key}
             reason={reason}
             value={accepted[reason.key]}
-            editable={editable && (reasons.length === 1 || shared === undefined)}
+            editable={editable && (reasons.length === 1 || (shared === undefined && !groupOpen))}
             onChange={(text) => onChange([reason.key], text)}
           />
         ))}
@@ -622,6 +620,7 @@ function ReasonRow({
   onChange: (value: string | null) => void;
 }) {
   const first = reason.entryIds[0];
+  const [open, setOpen] = useState(false);
   return (
     <li className="flex flex-col gap-1 py-2 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -640,35 +639,119 @@ function ReasonRow({
         <span className="type-small text-ink-3">
           Решается в «Проверке»: принять как есть нельзя
         </span>
-      ) : editable ? (
-        value === undefined ? (
-          <button
-            type="button"
-            className="min-h-11 self-start type-label text-ink-2 underline underline-offset-4 focus-ring lg:min-h-control-sm"
-            onClick={() => onChange("")}
-          >
-            Принять как есть
-          </button>
-        ) : (
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-end">
-            <FormField label="Причина" error={value.trim() ? null : "Без причины не принимается"}>
-              {(props) => (
-                <input
-                  {...props}
-                  className="mono-input focus-ring lg:min-w-96"
-                  value={value}
-                  onChange={(event) => onChange(event.target.value)}
-                  placeholder="Например, бригада была на другом объекте"
-                />
-              )}
-            </FormField>
-            <Button variant="quiet" onClick={() => onChange(null)}>
-              Не принимать
-            </Button>
-          </div>
-        )
+      ) : editable && value === undefined && !open ? (
+        <button
+          type="button"
+          className="min-h-11 self-start type-label text-ink-2 underline underline-offset-4 focus-ring lg:min-h-control-sm"
+          onClick={() => setOpen(true)}
+        >
+          Принять как есть
+        </button>
+      ) : open || value !== undefined ? (
+        <AcceptReason
+          label="Причина"
+          placeholder="Например, бригада была на другом объекте"
+          saved={value}
+          editable={editable}
+          onSave={(text) => {
+            onChange(text);
+            setOpen(false);
+          }}
+          onDrop={() => {
+            onChange(null);
+            setOpen(false);
+          }}
+        />
       ) : null}
     </li>
+  );
+}
+
+/**
+ * «Принять как есть» с причиной (проверка 04.12): причина вводится и подтверждается кнопкой
+ * «Принять», а не принимается с первой буквы. Ошибка видна только после попытки без причины.
+ * Принятое — строкой «Принято как есть: …» с «Изменить» и «Не принимать»
+ */
+function AcceptReason({
+  label,
+  placeholder,
+  saved,
+  editable,
+  onSave,
+  onDrop,
+}: {
+  label: string;
+  placeholder: string;
+  /** Сохранённая причина; undefined — ещё не принято */
+  saved: string | undefined;
+  editable: boolean;
+  onSave: (text: string) => void;
+  onDrop: () => void;
+}) {
+  const done = saved !== undefined && saved.trim() !== "";
+  const [editing, setEditing] = useState(!done);
+  const [text, setText] = useState(saved ?? "");
+  const [tried, setTried] = useState(false);
+  if (done && !editing)
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="min-w-0 flex-1 type-small text-ink-2">Принято как есть: {saved}</span>
+        {editable ? (
+          <>
+            <Button variant="quiet" onClick={() => setEditing(true)}>
+              Изменить
+            </Button>
+            <Button variant="quiet" onClick={onDrop}>
+              Не принимать
+            </Button>
+          </>
+        ) : null}
+      </div>
+    );
+  const save = () => {
+    if (!text.trim()) {
+      setTried(true);
+      return;
+    }
+    onSave(text.trim());
+    setEditing(false);
+  };
+  return (
+    <form
+      className="flex flex-col gap-2 lg:flex-row lg:items-end"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+    >
+      <FormField label={label} error={tried && !text.trim() ? "Напишите причину" : null}>
+        {(props) => (
+          <input
+            {...props}
+            autoFocus
+            className="mono-input focus-ring lg:min-w-96"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={placeholder}
+          />
+        )}
+      </FormField>
+      <div className="flex gap-2">
+        <Button type="submit">Принять</Button>
+        <Button
+          type="button"
+          variant="quiet"
+          onClick={() => {
+            if (done) {
+              setText(saved ?? "");
+              setEditing(false);
+            } else onDrop();
+          }}
+        >
+          Отмена
+        </Button>
+      </div>
+    </form>
   );
 }
 

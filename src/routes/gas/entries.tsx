@@ -401,6 +401,15 @@ function EntriesPage() {
               : toast.error(result.message),
           )
       }
+      onReopen={() =>
+        void actions.undoReview(current.entry.id).then((result) =>
+          result.ok
+            ? toast.success(`${current.entry.number} снова на проверке`, {
+                description: "Можно исправить, принять или отклонить заново.",
+              })
+            : toast.error(result.message),
+        )
+      }
       onCorrect={async (input) => {
         const result = await actions.updateEntry({ id: current.entry.id, ...input });
         if (!result.ok) return { ok: false, message: result.message };
@@ -409,7 +418,7 @@ function EntriesPage() {
         });
         return { ok: true };
       }}
-      onClose={() => setOpen(null)}
+      onClose={() => setOpen(null, true)}
     />
   ) : null;
 
@@ -658,7 +667,7 @@ function EntriesPage() {
       {wide ? (
         current ? (
           <SidePanel
-            onClose={() => setOpen(null)}
+            onClose={() => setOpen(null, true)}
             onStep={(delta) => {
               const index = rows.findIndex((row) => row.id === open);
               const next = rows[Math.min(rows.length - 1, Math.max(0, index + delta))];
@@ -669,7 +678,7 @@ function EntriesPage() {
           </SidePanel>
         ) : null
       ) : (
-        <PhoneSheet open={!!current} onClose={() => setOpen(null)} labelledBy="review-title">
+        <PhoneSheet open={!!current} onClose={() => setOpen(null, true)} labelledBy="review-title">
           {panel}
         </PhoneSheet>
       )}

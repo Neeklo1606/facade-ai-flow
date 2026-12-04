@@ -85,6 +85,10 @@ test.describe("показ 1440: сброс и новая вкладка", () => 
 
     await open(page, "/gas");
     await page.getByRole("button", { name: "Показать за 3 минуты" }).click();
+    // В демо уже приняли записи: показ сначала спрашивает, сбрасывать ли их (ADR-103)
+    const ask = page.getByRole("alertdialog", { name: "Начать показ с исходных данных?" });
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: "Начать показ" }).click();
     await expect(page).toHaveURL(/\/gas\/moderation$/);
     await expect(step(page)).toHaveText("Шаг 1 из 9");
     await expect(summary).toHaveText(before);

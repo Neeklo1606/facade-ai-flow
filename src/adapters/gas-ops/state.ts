@@ -171,6 +171,16 @@ export function update(change: (snapshot: GasOpsSnapshot) => GasOpsSnapshot): Ga
   return next;
 }
 
+/**
+ * В демо уже что-то сделали (внесли, приняли, исправили): журнал действий или записи отличаются
+ * от исходного набора. Показ начинается со сброса и перед ним спрашивает (проверка 04.12)
+ */
+export function hasDemoChanges(): boolean {
+  const now = getSnapshot();
+  const base = getServerSnapshot();
+  return now.audit.length !== base.audit.length || now.entries.length !== base.entries.length;
+}
+
 export function resetState(): GasOpsSnapshot {
   current = initial(active);
   save(current);
