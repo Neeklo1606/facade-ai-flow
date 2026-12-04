@@ -9,6 +9,7 @@ import {
   gasIntakeMigration,
   gasMigration,
   gasT7Migration,
+  gasTestEntriesMigration,
   gasWaveFMigration,
 } from "./gas-ddl";
 
@@ -26,7 +27,11 @@ export const GAS_INTAKE_MIGRATION = "db/migrations/20261119100000_gas_estimate_i
 /** Доля выполнения раздела (ADR-078): назначения, история доли, начисление записи */
 export const GAS_ACCRUAL_MIGRATION = "db/migrations/20261120100000_gas_section_accrual.sql";
 
+/** Тестовые записи для показа (ADR-100): пометка записи времени */
+export const GAS_TEST_MIGRATION = "db/migrations/20261204100000_gas_test_entries.sql";
+
 writeFileSync(GAS_MIGRATION, gasMigration());
+writeFileSync(GAS_TEST_MIGRATION, gasTestEntriesMigration());
 writeFileSync(GAS_ACCRUAL_MIGRATION, gasAccrualMigration());
 writeFileSync(GAS_INTAKE_MIGRATION, gasIntakeMigration());
 writeFileSync(GAS_T7_MIGRATION, gasT7Migration());
@@ -38,3 +43,4 @@ console.log(GAS_WAVE_F_MIGRATION);
 console.log(GAS_AUTOPILOT_MIGRATION);
 console.log(GAS_INTAKE_MIGRATION);
 console.log(GAS_ACCRUAL_MIGRATION);
+console.log(GAS_TEST_MIGRATION);

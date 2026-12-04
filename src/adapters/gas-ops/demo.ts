@@ -130,6 +130,7 @@ import {
   removeBrigade,
   removeEstimate,
   removeObject,
+  removeTestEntries,
 } from "@/domain/gas-ops/cleanup";
 import { resetState } from "./state";
 import { demoStore, retrying, type GasStore } from "./store";
@@ -639,6 +640,10 @@ export function createGasOpsDemo(
         throw new GasOpsError("bad-time", "В записи должен быть хотя бы один человек.");
       }
       const actorRole = snapshot.users.find((u) => u.id === snapshot.actorId)?.role;
+      // Тестовая запись для показа (ADR-100): бригадир так не вносит, его записи настоящие
+      if (input.isTest && actorRole !== "manager" && actorRole !== "admin") {
+        throw new GasOpsError("not-allowed", "Тестовые записи вносит менеджер или администратор.");
+      }
 
       const draft: TimeEntry = {
         id: newId("en"),
@@ -669,6 +674,7 @@ export function createGasOpsDemo(
         channel: input.channel ?? (actorRole === "foreman" ? "web" : "manager"),
         note: input.note?.trim() || null,
         sectionKey: input.sectionKey ?? null,
+        ...(input.isTest ? { isTest: true } : {}),
       };
       validate(snapshot, draft);
       const placed = routed(snapshot, draft);
@@ -2739,6 +2745,31 @@ export function createGasOpsDemo(
         snapshot,
       );
       return done(result.counts);
+    },
+
+    deleteTestEntries: async () => {
+      const snapshot = await store.read();
+      mustManager(snapshot, "Тестовые записи удаляет менеджер или администратор.");
+      const locked = (day: string) => isDayLocked(snapshot.periods, day);
+      const result = removeTestEntries(snapshot, locked);
+      if (result.removed > 0) {
+        await store.update(
+          (s) => ({
+            ...removeTestEntries(s, (day) => isDayLocked(s.periods, day)).snapshot,
+            audit: [
+              audit(s, {
+                actor: s.actorId,
+                action: "entry.test-delete",
+                entityId: "test",
+                detail: `Удалены тестовые записи: ${result.removed}`,
+              }),
+              ...s.audit,
+            ],
+          }),
+          snapshot,
+        );
+      }
+      return { removed: result.removed, locked: result.locked };
     },
 
     reset: async () => {

@@ -48,6 +48,7 @@ const ENTRY_OPTIONAL = [
   "sectionKey",
   "sectionDone",
   "accrual",
+  "isTest",
 ] as const;
 
 /** Необязательные поля объекта и версии сметы (ADR-077): в базе `null`, в снимке ключа нет */

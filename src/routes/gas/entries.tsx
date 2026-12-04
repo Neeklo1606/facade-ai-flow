@@ -53,6 +53,7 @@ import {
 import { plural } from "@/lib/format";
 import { searchDate, searchOneOf, searchText, useSearchPatch } from "@/lib/gas-ops/url-state";
 import { toast, toastUndo } from "@/lib/toast";
+import { DeleteTestEntries } from "@/components/gas-ops/cleanup/DeleteTestEntries";
 
 /**
  * «Журнал» (ADR-061, 10; раздел 4.4): плотная таблица по образцу «Ведомости работ» ПТО Онлайн.
@@ -505,6 +506,7 @@ function EntriesPage() {
                 : ""}
             </span>
             <span className="ms-auto flex items-center gap-1">
+              <DeleteTestEntries />
               <span className="text-meta text-text-2 tnum">
                 {rows.length} {plural(rows.length, "запись", "записи", "записей")}
               </span>
@@ -622,6 +624,7 @@ function EntriesPage() {
         />
       ) : (
         <div className="flex flex-col gap-block">
+          <DeleteTestEntries />
           {byDay.map(([d, list]) => {
             return (
               <section key={d} aria-label={fmtShortDay(d)}>

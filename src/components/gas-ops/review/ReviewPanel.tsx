@@ -35,6 +35,7 @@ import { REASONS, REASON_SUBMIT, REASON_TITLE, reasonText, type ReasonMode } fro
 import { cn } from "@/lib/utils";
 import { useAccrualPreview, type AccrualDecision } from "@/api/gas-section-accrual";
 import { AccrualBlock, decisionOf, emptyAccrualDraft } from "./AccrualBlock";
+import { TestMark } from "@/components/gas-ops/TestMark";
 
 export interface CorrectInput {
   start: string;
@@ -190,6 +191,7 @@ export function ReviewPanel({
           <p className="min-w-0 flex-1 truncate text-meta text-text-3">
             {entry.number} · {sheet ? fmtShortDay(entry.day) : fmtEntryDay(entry.day)}
           </p>
+          <TestMark on={entry.isTest} />
           <EntryStatusBadge status={entry.status} auto={auto} />
           {onClose ? (
             <button

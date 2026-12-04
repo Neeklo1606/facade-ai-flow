@@ -47,6 +47,8 @@ export const gasCreateEntryInput = z
     note: z.string().max(2000).nullable().optional(),
     /** Раздел сметы (ADR-078, ADR-094): без него строгая схема отвечала 400 на объекте с разделами */
     sectionKey: z.string().max(200).nullable().optional(),
+    /** Тестовая запись для показа (ADR-100): порт пускает только менеджера и администратора */
+    isTest: z.boolean().optional(),
   })
   .strict();
 
@@ -143,6 +145,7 @@ export const gasMethodArgs: Record<string, z.ZodTypeAny> = {
   ]),
   deleteBrigade: z.tuple([id]),
   clearData: z.tuple([]),
+  deleteTestEntries: z.tuple([]),
 };
 
 /* ---------- Ответы /api/v1 ---------- */

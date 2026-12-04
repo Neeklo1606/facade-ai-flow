@@ -162,6 +162,9 @@ type Step = "today" | "form" | "check" | "sent";
 
 export function BrigadeToday() {
   const actor = useGasActor();
+  // Тестовая запись для показа (ADR-100): галочку видят менеджер и администратор
+  const office = actor.role === "manager" || actor.role === "admin";
+  const [testEntry, setTestEntry] = useState(false);
   // Менеджер и администратор смотрят ввод глазами бригады из справочника (ADR-069)
   const viewBrigade = useGasViewBrigade();
   const directory = useGasDirectory();
@@ -348,7 +351,7 @@ export function BrigadeToday() {
   }
 
   if (step === "check" && draft) {
-    const input = inputOf(draft, field);
+    const input = { ...inputOf(draft, field), ...(office && testEntry ? { isTest: true } : {}) };
     const object = field.allowedObjects.find((o) => o.id === draft.objectId);
     const check = checkEntry(known, {
       brigadeId,
@@ -425,6 +428,22 @@ export function BrigadeToday() {
           <p role="alert" className="type-label text-down">
             {error}
           </p>
+        ) : null}
+        {office ? (
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-control bg-surface-2 p-3 type-label">
+            <input
+              type="checkbox"
+              checked={testEntry}
+              onChange={(e) => setTestEntry(e.target.checked)}
+              className="mt-0.5 size-5 shrink-0 accent-[var(--orange-strong)]"
+            />
+            <span>
+              Тестовая запись для показа
+              <span className="block text-meta text-text-3">
+                Видна меткой «тест». Все тестовые удаляются одной кнопкой в «Журнале».
+              </span>
+            </span>
+          </label>
         ) : null}
         <div className="flex flex-col gap-3">
           {twin ? null : (

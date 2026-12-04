@@ -172,6 +172,8 @@ export interface CreateEntryInput {
   note?: string | null | undefined;
   /** Раздел сметы (ADR-078): один назначенный подставляется сам, из нескольких выбирают */
   sectionKey?: string | null | undefined;
+  /** Тестовая запись для показа (ADR-100): только менеджер и администратор */
+  isTest?: boolean | undefined;
 }
 
 export interface UpdateEntryInput {
@@ -453,6 +455,11 @@ export interface GasOpsPort {
   deleteBrigade(id: string): Promise<{ id: string }>;
   /** Очистить рабочие данные: справочники и пользователи остаются (ADR-088) */
   clearData(): Promise<CleanupCounts>;
+  /**
+   * Удалить тестовые записи для показа (ADR-100): менеджер и администратор. Записи закрытой
+   * недели остаются, их число в ответе
+   */
+  deleteTestEntries(): Promise<{ removed: number; locked: number }>;
   /** Вернуть демонстрацию к исходному состоянию */
   reset(): Promise<GasOpsSnapshot>;
 }
@@ -511,6 +518,7 @@ export const GAS_OPS_METHODS = [
   "updateBrigade",
   "deleteBrigade",
   "clearData",
+  "deleteTestEntries",
   "reset",
 ] as const satisfies readonly (keyof GasOpsPort)[];
 

@@ -10,6 +10,7 @@ import {
   estimateRemovalBlock,
   isEmptyData,
   objectCounts,
+  testEntryCounts,
   type CleanupCounts,
 } from "@/domain/gas-ops/cleanup";
 import { isDayLocked } from "@/domain/gas-ops/week";
@@ -30,7 +31,19 @@ export function useGasCleanup() {
       [run],
     ),
     clearData: useCallback(() => run((port) => port.clearData()), [run]),
+    deleteTestEntries: useCallback(() => run((port) => port.deleteTestEntries()), [run]),
   };
+}
+
+/**
+ * Тестовые записи для показа (ADR-100): сколько удалится одной кнопкой и сколько останется
+ * из-за закрытой недели. Кнопку видят менеджер и администратор
+ */
+export function useTestEntries(): { removable: number; locked: number; can: boolean } {
+  const s = useGasSnapshot();
+  const actor = useGasActor();
+  const counts = useMemo(() => testEntryCounts(s, (day) => isDayLocked(s.periods, day)), [s]);
+  return { ...counts, can: actor.role === "manager" || actor.role === "admin" };
 }
 
 /**
