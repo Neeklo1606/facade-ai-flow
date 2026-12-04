@@ -103,6 +103,8 @@ interface TabelSearch {
   draft?: true | undefined;
   /** Понедельник прошлой недели (ADR-099); нет — текущая неделя */
   week?: string | undefined;
+  /** «Кратко»: в дне один показатель (ADR-104); нет — «Подробно» */
+  detail?: "brief" | undefined;
 }
 
 export const Route = createFileRoute("/gas/tabel")({
@@ -118,6 +120,7 @@ export const Route = createFileRoute("/gas/tabel")({
     brigade: searchText(search["brigade"]),
     draft: search["draft"] === true || search["draft"] === "true" ? true : undefined,
     week: searchText(search["week"]),
+    detail: search["detail"] === "brief" ? "brief" : undefined,
   }),
   head: () =>
     completePageHead(
@@ -238,9 +241,23 @@ function TabelPage() {
   const rowHeight = phone ? ROW_PHONE : density === "compact" ? 32 : 40;
 
   // Бригадир денег не видит (ТЗ, п. 5.6): показатели с суммой из колонок убираются
-  const shown = metricOrder(
+  const chosen = metricOrder(
     metrics.filter((m) => actor.canSeeMoney || (m !== "amount" && m !== "rate")),
     order,
+  );
+  /*
+   * «Кратко / Подробно» (ADR-104, обратная связь 03.12 «табель трудно читать»): кратко — в дне
+   * один показатель (сумма, у бригадира часы), подробно — все выбранные, как в файле заказчика.
+   * Выбор в адресе: «Назад» возвращает прежний вид
+   */
+  const brief = params.detail === "brief";
+  const shown = brief ? chosen.slice(0, 1) : chosen;
+  const setBrief = (value: boolean) => patch({ detail: value ? "brief" : undefined });
+  // Одна кнопка, а не пара: панель табеля на 1440 остаётся одной строкой (ADR-081)
+  const detailSwitch = (
+    <ToggleChip pressed={brief} onChange={setBrief}>
+      Кратко
+    </ToggleChip>
   );
 
   /* ---------------- Строки вида «Формат заказчика» ---------------- */
@@ -630,7 +647,7 @@ function TabelPage() {
         aria-live="polite"
         className="min-w-0 truncate text-body-strong tnum"
       >
-        {touch ? period : `Неделя ${period}`}
+        {period}
       </span>
       <Button
         variant="quiet"
@@ -765,8 +782,9 @@ function TabelPage() {
           По людям
         </button>
       </div>
+      {view === "customer" ? detailSwitch : null}
       <SearchBar
-        className="w-[148px]"
+        className="w-[160px]"
         label="Поиск по адресу и ФИО"
         placeholder="Адрес, ФИО"
         value={search}
@@ -895,6 +913,7 @@ function TabelPage() {
             По людям
           </button>
         </div>
+        {view === "customer" ? <div className="self-start">{detailSwitch}</div> : null}
         <SearchBar
           label="Поиск по адресу и ФИО"
           placeholder="Адрес, ФИО"

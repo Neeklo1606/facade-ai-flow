@@ -16,11 +16,31 @@ const grid = (page: Page) => page.getByRole("grid", { name: "Табель в ф�
 test.describe("табель 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("«Кратко / Подробно»: в дне одна сумма или все показатели, выбор в адресе (ADR-104)", async ({
+    page,
+  }) => {
+    await open(page, "/gas/tabel");
+    const brief = page.getByRole("button", { name: "Кратко", exact: true });
+    await expect(brief).toHaveAttribute("aria-pressed", "false");
+    // Подробно: в дне сумма, часы и ₽/ч, как в файле заказчика
+    await expect(
+      grid(page).getByRole("columnheader", { name: "Столбец C: Пн 28.09, Часы" }),
+    ).toBeVisible();
+    await brief.click();
+    await expect(page).toHaveURL(/detail=brief/);
+    // Кратко: соседний столбец — уже следующий день, в нём только сумма
+    await expect(
+      grid(page).getByRole("columnheader", { name: "Столбец C: Вт 29.09, Сумма" }),
+    ).toBeVisible();
+    await page.goBack();
+    await expect(brief).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("неделя табеля: стрелки активны только там, где есть записи (ADR-099)", async ({ page }) => {
     // Неделя раньше первой записи в адресе не открывается: показана текущая
     await open(page, "/gas/tabel?week=2026-09-21");
     const week = page.getByRole("group", { name: "Неделя табеля" });
-    await expect(week.getByTestId("tabel-week")).toHaveText("Неделя 28.09–03.10");
+    await expect(week.getByTestId("tabel-week")).toHaveText("28.09–03.10");
     // В демо все записи в одной неделе: назад и вперёд листать некуда, причина в имени кнопки
     await expect(
       week.getByRole("button", { name: "Прошлая неделя: записей раньше нет" }),
