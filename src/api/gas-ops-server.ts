@@ -91,6 +91,8 @@ export const GAS_METHOD_ROLES: Record<GasMethod, readonly Role[]> = {
   updateBrigade: OFFICE,
   deleteBrigade: OFFICE,
   clearData: ["admin"],
+  // Тестовые записи для показа (ADR-100): вносят и удаляют менеджер и администратор
+  deleteTestEntries: OFFICE,
   reset: [],
 };
 

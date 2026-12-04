@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { REASONS, reasonText } from "../review/reasons";
 import { toast } from "@/lib/toast";
+import { TestMark } from "@/components/gas-ops/TestMark";
 
 export function CellDialog({
   title,
@@ -85,6 +86,7 @@ function EntryItem({ id, locked }: { id: string; locked: boolean }) {
           <span className="ms-2 text-meta font-normal text-text-3">
             {ENTRY_STATUS_LABEL[entry.status]}
           </span>
+          <TestMark on={entry.isTest} className="ms-2" />
         </p>
         <Link
           to="/gas/entries"

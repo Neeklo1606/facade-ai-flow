@@ -23,6 +23,7 @@ import { entryFrame, fmtShortDay, rowLine } from "./rules";
 import { cn } from "@/lib/utils";
 import { sourceLabel, useGasContour } from "@/lib/gas-ops/contour";
 import { showDemoMarks } from "@/lib/cabinet";
+import { TestMark } from "@/components/gas-ops/TestMark";
 
 export const QueueCard = forwardRef<
   HTMLButtonElement,
@@ -122,6 +123,7 @@ export const QueueCard = forwardRef<
             size={36}
             className="max-sm:hidden"
           />
+          <TestMark on={entry.isTest} />
           <span className="min-w-0 truncate text-body-strong" title={heading}>
             {heading}
           </span>

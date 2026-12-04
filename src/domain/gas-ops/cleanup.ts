@@ -308,3 +308,47 @@ function pluralRu(n: number, [one, few, many]: [string, string, string]): string
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
   return many;
 }
+
+/* ---------------------------------------------------------------- Тестовые записи (ADR-100) */
+
+/** Тестовые записи: сколько уйдёт и сколько останется из-за закрытой недели */
+export function testEntryCounts(
+  snapshot: GasOpsSnapshot,
+  locked: (day: string) => boolean,
+): { removable: number; locked: number } {
+  const tests = snapshot.entries.filter((e) => e.isTest === true);
+  const kept = tests.filter((e) => locked(e.day)).length;
+  return { removable: tests.length - kept, locked: kept };
+}
+
+/**
+ * Убрать тестовые записи для показа вместе с их решениями проверки, отметками итоговой
+ * проверки и шагами доли раздела, которые дали только они. Записи закрытой недели остаются:
+ * версия недели — отчётный документ (как при удалении объекта)
+ */
+export function removeTestEntries(
+  snapshot: GasOpsSnapshot,
+  locked: (day: string) => boolean,
+): { snapshot: GasOpsSnapshot; removed: number; locked: number } {
+  const gone = new Set(
+    snapshot.entries.filter((e) => e.isTest === true && !locked(e.day)).map((e) => e.id),
+  );
+  const counts = testEntryCounts(snapshot, locked);
+  if (gone.size === 0) return { snapshot, removed: 0, locked: counts.locked };
+  return {
+    removed: gone.size,
+    locked: counts.locked,
+    snapshot: {
+      ...snapshot,
+      entries: snapshot.entries.filter((e) => !gone.has(e.id)),
+      reviews: snapshot.reviews.filter((r) => !gone.has(r.entryId)),
+      finalChecks: snapshot.finalChecks.map((c) => ({
+        ...c,
+        entryIds: c.entryIds.filter((id) => !gone.has(id)),
+      })),
+      sectionProgress: (snapshot.sectionProgress ?? []).filter(
+        (p) => p.entryIds.length === 0 || p.entryIds.some((id) => !gone.has(id)),
+      ),
+    },
+  };
+}

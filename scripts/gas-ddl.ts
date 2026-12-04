@@ -11,6 +11,7 @@ import {
   GAS_AUTOPILOT_COLUMNS,
   GAS_ACCRUAL_COLUMNS,
   GAS_ACCRUAL_TABLES,
+  GAS_TEST_COLUMNS,
   GAS_INTAKE_COLUMNS,
   GAS_INTAKE_TABLES,
   gasTabelTables,
@@ -65,7 +66,8 @@ const v1Columns = (def: TableDef) =>
       !GAS_WAVE_F_COLUMNS[def.meta.name]?.includes(key) &&
       !GAS_AUTOPILOT_COLUMNS[def.meta.name]?.includes(key) &&
       !GAS_INTAKE_COLUMNS[def.meta.name]?.includes(key) &&
-      !GAS_ACCRUAL_COLUMNS[def.meta.name]?.includes(key),
+      !GAS_ACCRUAL_COLUMNS[def.meta.name]?.includes(key) &&
+      !GAS_TEST_COLUMNS[def.meta.name]?.includes(key),
   );
 
 function commentSql(table: string, key: string, column: ColumnMeta): string[] {
@@ -223,6 +225,13 @@ export function gasAutopilotMigration(): string {
   return addColumnsMigration(
     "-- Автопилот проверки (ADR-070): решение автопилота в записи времени.",
     GAS_AUTOPILOT_COLUMNS,
+  );
+}
+
+export function gasTestEntriesMigration(): string {
+  return addColumnsMigration(
+    "-- Тестовые записи для показа (ADR-100): пометка записи времени.",
+    GAS_TEST_COLUMNS,
   );
 }
 

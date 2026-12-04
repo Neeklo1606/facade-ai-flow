@@ -492,6 +492,10 @@ export const gasTimeEntries = table(
       nullable: true,
       comment: "начисление по доле раздела: доля до и после, СМР и опрессовка (ADR-078)",
     }),
+    isTest: col.bool({
+      nullable: true,
+      comment: "тестовая запись для показа: удаляется одной кнопкой (ADR-100)",
+    }),
   },
 );
 
@@ -1229,6 +1233,11 @@ export const GAS_ACCRUAL_TABLES = ["gas_section_assignments", "gas_section_progr
 
 export const GAS_ACCRUAL_COLUMNS: Record<string, readonly string[]> = {
   gas_time_entries: ["sectionKey", "sectionDone", "accrual"],
+};
+
+/** ADR-100: пометка тестовой записи для показа */
+export const GAS_TEST_COLUMNS: Record<string, readonly string[]> = {
+  gas_time_entries: ["isTest"],
 };
 
 export type GasRow<T extends z.ZodTypeAny> = z.infer<T>;

@@ -991,6 +991,10 @@ components:
                 - "reason"
               additionalProperties: false
             - type: "null"
+        isTest:
+          anyOf:
+            - type: "boolean"
+            - type: "null"
         version:
           type: "integer"
           description: "номер версии строки для If-Match"
@@ -1026,6 +1030,7 @@ components:
         - "sectionKey"
         - "sectionDone"
         - "accrual"
+        - "isTest"
         - "version"
       additionalProperties: false
     CreateTimeEntry:
@@ -1120,6 +1125,8 @@ components:
             - type: "string"
               maxLength: 200
             - type: "null"
+        isTest:
+          type: "boolean"
       required:
         - "day"
         - "brigadeId"
@@ -1514,6 +1521,10 @@ components:
                     - "reason"
                   additionalProperties: false
                 - type: "null"
+            isTest:
+              anyOf:
+                - type: "boolean"
+                - type: "null"
             version:
               type: "integer"
               description: "номер версии строки для If-Match"
@@ -1549,6 +1560,7 @@ components:
             - "sectionKey"
             - "sectionDone"
             - "accrual"
+            - "isTest"
             - "version"
           additionalProperties: false
         flags:

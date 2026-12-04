@@ -11,6 +11,7 @@ import {
   gasAutopilotMigration,
   gasMigration,
   gasT7Migration,
+  gasTestEntriesMigration,
   gasWaveFMigration,
 } from "../../scripts/gas-ddl";
 
@@ -144,6 +145,11 @@ describe("контракты модулей сервиса v1", () => {
     expect(autopilot).toBe(gasAutopilotMigration());
     expect(autopilot).not.toMatch(
       /drop table|drop column(?! if exists "auto_decision")|delete from|truncate/i,
+    ); // Тестовые записи (ADR-100): только колонка пометки, без удаления данных
+    const test = readFileSync("db/migrations/20261204100000_gas_test_entries.sql", "utf8");
+    expect(test).toBe(gasTestEntriesMigration());
+    expect(test).not.toMatch(
+      /drop table|drop column(?! if exists "is_test")|delete from|truncate/i,
     );
   });
 

@@ -19,6 +19,7 @@ import {
 import { EntryStatusBadge } from "../marks";
 import { RemarkChips } from "../review/remarks";
 import { fmtShortDay } from "../review/rules";
+import { TestMark } from "@/components/gas-ops/TestMark";
 
 export interface JournalRow {
   id: string;
@@ -190,8 +191,17 @@ export const COLUMNS: Column[] = [
     key: "remarks",
     title: "Замечания",
     width: "w-[112px] min-[1400px]:w-[156px]",
-    cell: ({ remarks }) =>
-      remarks.length ? <RemarkChips remarks={remarks} /> : <span className="text-text-3">нет</span>,
+    // Метка «тест» (ADR-100) первой среди замечаний: в узкой колонке номера она переносилась
+    cell: ({ view, remarks }) => (
+      <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+        <TestMark on={view.entry.isTest} />
+        {remarks.length ? (
+          <RemarkChips remarks={remarks} />
+        ) : view.entry.isTest ? null : (
+          <span className="text-text-3">нет</span>
+        )}
+      </span>
+    ),
   },
   {
     key: "channel",
