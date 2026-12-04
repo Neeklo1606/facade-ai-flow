@@ -61,6 +61,7 @@ import {
   useGasEstimates,
   useGasQueueCounts,
   useGasPeriodLabel,
+  useGasTabelWeek,
 } from "@/api/gas-ops";
 import { SearchField, SearchPalette } from "@/components/shell/SearchPalette";
 import { buildGasIndex } from "@/lib/search/gas-index";
@@ -834,7 +835,14 @@ function GasScreenHeader({ screen }: { screen: GasScreen }) {
   const sections = useRoleNav();
   const group = groupOf(screen, sections);
   const actor = useGasActor();
-  const period = useGasPeriodLabel();
+  const currentPeriod = useGasPeriodLabel();
+  // Табель листает прошлые недели (ADR-099): подпись под заголовком — открытая неделя
+  const weekParam = useRouterState({
+    select: (s) =>
+      screen.key === "reports" ? (s.location.search as { week?: unknown }).week : undefined,
+  });
+  const tabelWeek = useGasTabelWeek(typeof weekParam === "string" ? weekParam : undefined);
+  const period = screen.key === "reports" ? tabelWeek.label : currentPeriod;
   const counts = useGasQueueCounts();
   const canReview = screensFor(actor.role).some((s) => s.key === "moderation");
   const pending = canReview && counts.pending > 0 ? `${counts.pending} ждут проверки` : null;

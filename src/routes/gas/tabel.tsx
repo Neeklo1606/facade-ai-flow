@@ -62,15 +62,16 @@ import {
   useGasActor,
   useGasDirectory,
   useGasTabel,
+  useGasTabelWeek,
+  useGasWeek,
   useGasAwaitingTime,
-  useGasWeekView,
   useWeekExport,
   visibleTabelRows,
   type Metric,
   type TabelCell,
   type TabelRow,
 } from "@/api/gas-ops";
-import { normText, useGasReviewPolicy, useGasWorkCost } from "@/api/gas-estimates";
+import { normText, useGasWorkCost } from "@/api/gas-estimates";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { gasTitle } from "@/lib/gas-ops/brand";
 import { useIsClientContour } from "@/lib/gas-ops/contour";
@@ -100,6 +101,8 @@ interface TabelSearch {
   group?: string | undefined;
   brigade?: string | undefined;
   draft?: true | undefined;
+  /** Понедельник прошлой недели (ADR-099); нет — текущая неделя */
+  week?: string | undefined;
 }
 
 export const Route = createFileRoute("/gas/tabel")({
@@ -114,6 +117,7 @@ export const Route = createFileRoute("/gas/tabel")({
     group: searchText(search["group"]),
     brigade: searchText(search["brigade"]),
     draft: search["draft"] === true || search["draft"] === "true" ? true : undefined,
+    week: searchText(search["week"]),
   }),
   head: () =>
     completePageHead(
@@ -160,12 +164,14 @@ function TabelPage() {
   const { highlight = null, q } = params;
   const patch = useSearchPatch();
   const actor = useGasActor();
-  const tabel = useGasTabel();
-  const awaiting = useGasAwaitingTime();
+  const tabelWeek = useGasTabelWeek(params.week);
+  const tabel = useGasTabel(params.week);
+  const awaitingNow = useGasAwaitingTime();
+  // «Ждём время» и «Внести время» только у текущей недели: прошлая уже не вносится
+  const awaiting = tabelWeek.current ? awaitingNow : [];
   const directory = useGasDirectory();
-  const exportWeek = useWeekExport();
-  const weekView = useGasWeekView();
-  const policy = useGasReviewPolicy();
+  const exportWeek = useWeekExport(params.week);
+  const currentWeekFrom = useGasWeek().from;
   const workCost = useGasWorkCost();
   const clientContour = useIsClientContour();
   const phone = useMediaQuery("(max-width: 767px)", false);
@@ -464,9 +470,9 @@ function TabelPage() {
   /* ---------------- Выгрузка ---------------- */
   const download = async (kind: "approved" | "draft") => {
     // Итоговая проверка обязательна перед утверждённой выгрузкой (ADR-053, 5): она на «Неделе»
-    if (kind === "approved" && policy.finalList.length > 0) {
+    if (kind === "approved" && tabelWeek.finalLeft > 0) {
       toast.error("Сначала итоговая проверка", {
-        description: `Без ручного подтверждения: ${policy.finalList.length}. Она на экране «Неделя».`,
+        description: `Без ручного подтверждения: ${tabelWeek.finalLeft}. Она на экране «Неделя».`,
       });
       return;
     }
@@ -506,9 +512,9 @@ function TabelPage() {
     <ExportMenu
       wide={wide}
       icon={icon}
-      confirmed={weekView.metrics.confirmed}
-      unchecked={weekView.metrics.pending + weekView.metrics.clarify}
-      finalLeft={policy.finalList.length}
+      confirmed={tabelWeek.confirmed}
+      unchecked={tabelWeek.unchecked}
+      finalLeft={tabelWeek.finalLeft}
       busy={busy}
       onDownload={(kind) => void download(kind)}
       sheetStatus={sheetStatus()}
@@ -595,6 +601,55 @@ function TabelPage() {
     .filter((row) => row.confirmed && normText(row.norm))
     .map((row) => ({ id: row.object.id, label: row.object.label, text: normText(row.norm)! }));
   const period = `${tabel.week.from.slice(8, 10)}.${tabel.week.from.slice(5, 7)}–${tabel.week.to.slice(8, 10)}.${tabel.week.to.slice(5, 7)}`;
+
+  /*
+   * Прошлые недели (ADR-099): стрелки кладут шаг в историю, «Назад» браузера возвращает
+   * прежнюю неделю. Текущая неделя без параметра в адресе
+   */
+  const goWeek = (from: string | null) =>
+    patch({ week: from && from !== currentWeekFrom ? from : undefined });
+  const weekSwitch = (touch: boolean) => (
+    <span
+      role="group"
+      aria-label="Неделя табеля"
+      className={cn("flex min-w-0 items-center gap-1", touch && "gap-0.5")}
+    >
+      <Button
+        variant="quiet"
+        size="icon"
+        className={cn(touch && "size-11 shrink-0")}
+        aria-label={tabelWeek.prev ? "Прошлая неделя" : "Прошлая неделя: записей раньше нет"}
+        title="Прошлая неделя"
+        disabled={!tabelWeek.prev}
+        onClick={() => goWeek(tabelWeek.prev)}
+      >
+        <ChevronLeft aria-hidden />
+      </Button>
+      <span
+        data-testid="tabel-week"
+        aria-live="polite"
+        className="min-w-0 truncate text-body-strong tnum"
+      >
+        {touch ? period : `Неделя ${period}`}
+      </span>
+      <Button
+        variant="quiet"
+        size="icon"
+        className={cn(touch && "size-11 shrink-0")}
+        aria-label={tabelWeek.next ? "Следующая неделя" : "Следующая неделя: это текущая"}
+        title="Следующая неделя"
+        disabled={!tabelWeek.next}
+        onClick={() => goWeek(tabelWeek.next)}
+      >
+        <ChevronRight aria-hidden />
+      </Button>
+      {!tabelWeek.current && !touch ? (
+        <Button variant="quiet" onClick={() => goWeek(null)}>
+          К текущей неделе
+        </Button>
+      ) : null}
+    </span>
+  );
 
   const openCell =
     (rows: GridRow[], cell: (r: number, c: number) => GridCell, columns: GridColumn[]) =>
@@ -687,15 +742,7 @@ function TabelPage() {
           Списком
         </Button>
       ) : null}
-      <span className="flex items-center gap-1">
-        <Button variant="quiet" size="icon" aria-label="Прошлая неделя: в данных её нет" disabled>
-          <ChevronLeft aria-hidden />
-        </Button>
-        <span className="text-body-strong tnum">Неделя {period}</span>
-        <Button variant="quiet" size="icon" aria-label="Следующая неделя: в данных её нет" disabled>
-          <ChevronRight aria-hidden />
-        </Button>
-      </span>
+      {weekSwitch(false)}
       <div role="tablist" aria-label="Вид табеля" className="seg">
         <button
           type="button"
@@ -789,9 +836,7 @@ function TabelPage() {
       >
         <List aria-hidden />
       </Button>
-      <p className="min-w-0 flex-1 truncate text-body-strong tnum">
-        {view === "people" ? `По людям ${period}` : period}
-      </p>
+      <div className="min-w-0 flex-1">{weekSwitch(true)}</div>
       <Button
         variant="outline"
         size="icon"
@@ -900,6 +945,7 @@ function TabelPage() {
   if (phone && !asTable) {
     return (
       <div className="flex flex-col gap-block">
+        {weekSwitch(true)}
         <div className="flex items-center gap-2">
           <SearchBar
             className="min-w-0 flex-1"
