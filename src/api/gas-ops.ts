@@ -41,7 +41,6 @@ import {
 import {
   analyticRows,
   customerFormatRows,
-  reportEntries,
   type AnalyticRow,
   type ReportMode,
   type ReportRow,
@@ -106,7 +105,7 @@ import {
   type WeekReady,
 } from "@/domain/gas-ops/week";
 import { CHANNEL_LABEL, type EntryChannel } from "@/domain/gas-ops/model";
-import { AUTO_ACTOR } from "@/domain/gas-ops/review-policy";
+import { AUTO_ACTOR, finalCheckList } from "@/domain/gas-ops/review-policy";
 import {
   awaitingTime,
   peopleRows,
@@ -115,6 +114,13 @@ import {
   type TabelRow,
 } from "@/domain/gas-ops/tabel";
 import { downloadWeekXlsx } from "@/lib/gas-ops/export";
+import {
+  firstEntryDay,
+  weekLabel,
+  weekNav,
+  type ReportWeek,
+  type WeekNav,
+} from "@/domain/gas-ops/week-nav";
 import { staffRows, type StaffRow } from "@/domain/gas-ops/staff";
 import {
   CUSTOMER_DAY_HEADERS,
@@ -648,12 +654,14 @@ export function useGasReport(mode: ReportMode, entries?: readonly TimeEntry[] | 
       entries: entries ? [...entries] : data.entries,
       mode,
     };
+    const analytic = analyticRows(base);
     return {
       rows: customerFormatRows({ ...base, frames: data.frames }),
-      analytic: analyticRows(base),
+      analytic,
       days: data.week.days,
       week: { from: data.week.from, to: data.week.to },
-      count: reportEntries(base.entries, mode).length,
+      // Записи недели в отчёте: по строке листа записей на каждую (ADR-099)
+      count: analytic.length,
     };
   }, [data, mode, entries]);
 }
@@ -798,7 +806,7 @@ export function useGasExportProfile(): {
  * Табель недели (ADR-061, 11): строки сетки по принятым и ждущим проверки записям, статус
  * ячеек по графику и сметам, вид «По людям»
  */
-export function useGasTabel(): {
+export function useGasTabel(weekFrom?: string): {
   rows: TabelRow[];
   people: PersonRow[];
   days: string[];
@@ -806,9 +814,11 @@ export function useGasTabel(): {
   locked: boolean;
 } {
   const data = useGasSnapshot();
+  const nav = useTabelWeekOf(data, weekFrom);
   return useMemo(() => {
+    const week = nav.week;
     const expected = expectations({
-      days: data.week.days,
+      days: week.days,
       brigades: data.brigades,
       objects: data.objects,
       schedule: data.schedule,
@@ -820,7 +830,7 @@ export function useGasTabel(): {
         brigades: data.brigades,
         employees: data.employees,
         objects: data.objects,
-        days: data.week.days,
+        days: week.days,
         entries: data.entries,
         estimates: data.estimates,
         expected,
@@ -839,12 +849,48 @@ export function useGasTabel(): {
             .map((a) => ({ objectId: a.objectId, key: a.sectionKey, label: a.title })),
         ],
       }),
-      people: peopleRows(data.entries, data.employees, data.week.days),
-      days: data.week.days,
-      week: { from: data.week.from, to: data.week.to },
-      locked: periodState(data.periods, data.week.from).closed !== null,
+      people: peopleRows(data.entries, data.employees, week.days),
+      days: week.days,
+      week: { from: week.from, to: week.to },
+      locked: periodState(data.periods, week.from).closed !== null,
     };
-  }, [data]);
+  }, [data, nav.week]);
+}
+
+function useTabelWeekOf(
+  data: { week: ReportWeek; entries: readonly { day: string }[] },
+  requested: string | undefined,
+): WeekNav {
+  const first = useMemo(() => firstEntryDay(data.entries), [data.entries]);
+  return useMemo(
+    () => weekNav({ current: data.week, requested, firstDay: first }),
+    [data.week, requested, first],
+  );
+}
+
+/**
+ * Неделя табеля по адресу (ADR-099): прошлая неделя из тех же записей, стрелки назад до первой
+ * записи и вперёд до текущей. Сводка выгрузки и итоговая проверка считаются по этой неделе
+ */
+export function useGasTabelWeek(requested?: string): WeekNav & {
+  label: string;
+  confirmed: number;
+  unchecked: number;
+  finalLeft: number;
+} {
+  const data = useGasSnapshot();
+  const nav = useTabelWeekOf(data, requested);
+  return useMemo(() => {
+    const days = new Set(nav.week.days);
+    const own = data.entries.filter((e) => days.has(e.day));
+    return {
+      ...nav,
+      label: weekLabel(nav.week),
+      confirmed: own.filter((e) => e.status === "confirmed").length,
+      unchecked: own.filter((e) => e.status === "pending" || e.status === "clarify").length,
+      finalLeft: finalCheckList(data.entries, data.finalChecks, nav.week.days).length,
+    };
+  }, [data, nav]);
 }
 
 /** Строка «Ждём время» табеля: подписи объекта и бригады для экрана */
@@ -889,14 +935,17 @@ export function useGasAwaitingTime(): AwaitingTimeView[] {
 }
 
 /** Выгрузка недели файлом: вид и версия, строки сервер считает сам (ADR-061, 11) */
-export function useWeekExport(): (kind: "approved" | "draft", version?: number) => Promise<string> {
+export function useWeekExport(
+  weekFrom?: string,
+): (kind: "approved" | "draft", version?: number) => Promise<string> {
   const data = useGasSnapshot();
+  const { week } = useTabelWeekOf(data, weekFrom);
   return useCallback(
     (kind, version) =>
       downloadWeekXlsx({
         kind,
         version: version ?? null,
-        week: { from: data.week.from, to: data.week.to, days: data.week.days },
+        week: { from: week.from, to: week.to, days: week.days },
         data: {
           entries: data.entries,
           groups: data.groups,
@@ -908,7 +957,7 @@ export function useWeekExport(): (kind: "approved" | "draft", version?: number) 
           sections: reportSections(data.objectSections ?? []),
         },
       }),
-    [data],
+    [data, week],
   );
 }
 

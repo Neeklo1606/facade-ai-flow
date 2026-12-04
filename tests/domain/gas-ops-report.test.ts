@@ -417,3 +417,19 @@ describe("сверка с файлом заказчика", () => {
     );
   });
 });
+
+describe("отчёт недели берёт только её дни (ADR-099)", () => {
+  test("запись прошлой недели не попадает ни в итог, ни в строки, ни в лист записей", () => {
+    const confirmed = seed.entries.filter((e) => e.status === "confirmed");
+    const sample = confirmed[0]!;
+    const old = { ...sample, id: "e-old-week", day: "2026-09-22", amountRub: 999_999 };
+    const input = { ...base, mode: "confirmed" as const };
+    const without = customerFormatRows({ ...input, entries: seed.entries });
+    const withOld = customerFormatRows({ ...input, entries: [...seed.entries, old] });
+    const total = (rows: typeof without) => rows.find((r) => r.kind === "total")!;
+    expect(total(withOld).total).toEqual(total(without).total);
+    expect(withOld.some((r) => r.entryIds.includes("e-old-week"))).toBe(false);
+    const analytic = analyticRows({ ...input, entries: [...seed.entries, old] });
+    expect(analytic.some((r) => r.entryId === "e-old-week")).toBe(false);
+  });
+});

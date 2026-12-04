@@ -100,6 +100,15 @@ export function reportEntries(entries: TimeEntry[], mode: ReportMode): TimeEntry
     : entries.filter((e) => e.status === "confirmed" || e.status === "pending");
 }
 
+/**
+ * Только записи дней отчёта (ADR-099). Хранилище держит все недели: без этого итог строки,
+ * строки объектов и лист записей текущей недели собирали и прошлые недели
+ */
+function weekEntries(entries: TimeEntry[], days: readonly string[]): TimeEntry[] {
+  const week = new Set(days);
+  return entries.filter((e) => week.has(e.day));
+}
+
 function sourceOf(entries: TimeEntry[]): DataSource | "mixed" | null {
   if (entries.length === 0) return null;
   const kinds = new Set(entries.map((e) => e.source));
@@ -112,7 +121,7 @@ function sourceOf(entries: TimeEntry[]): DataSource | "mixed" | null {
  */
 export function customerFormatRows(input: ReportInput): ReportRow[] {
   const { groups, brigades, employees, objects, frames, days, mode } = input;
-  const entries = reportEntries(input.entries, mode);
+  const entries = weekEntries(reportEntries(input.entries, mode), days);
   const rows: ReportRow[] = [];
 
   const byDay = (list: TimeEntry[]) => days.map((day) => cellOf(list.filter((e) => e.day === day)));
@@ -389,7 +398,7 @@ export interface AnalyticRow {
 }
 
 export function analyticRows(input: Omit<ReportInput, "frames">): AnalyticRow[] {
-  const entries = reportEntries(input.entries, input.mode);
+  const entries = weekEntries(reportEntries(input.entries, input.mode), input.days);
   return entries.map((e) => {
     const brigade = input.brigades.find((b) => b.id === e.brigadeId);
     const group = input.groups.find((g) => g.id === brigade?.groupId);

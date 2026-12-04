@@ -16,6 +16,21 @@ const grid = (page: Page) => page.getByRole("grid", { name: "Табель в ф�
 test.describe("табель 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("неделя табеля: стрелки активны только там, где есть записи (ADR-099)", async ({ page }) => {
+    // Неделя раньше первой записи в адресе не открывается: показана текущая
+    await open(page, "/gas/tabel?week=2026-09-21");
+    const week = page.getByRole("group", { name: "Неделя табеля" });
+    await expect(week.getByTestId("tabel-week")).toHaveText("Неделя 28.09–03.10");
+    // В демо все записи в одной неделе: назад и вперёд листать некуда, причина в имени кнопки
+    await expect(
+      week.getByRole("button", { name: "Прошлая неделя: записей раньше нет" }),
+    ).toBeDisabled();
+    await expect(
+      week.getByRole("button", { name: "Следующая неделя: это текущая" }),
+    ).toBeDisabled();
+    await expect(page.getByRole("button", { name: "К текущей неделе" })).toHaveCount(0);
+  });
+
   test("над сеткой только панель, сетка до низа окна, шапка и первый столбец закреплены", async ({
     page,
   }) => {

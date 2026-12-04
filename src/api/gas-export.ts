@@ -13,6 +13,7 @@ import {
 } from "@/domain/gas-ops/report";
 import type { PeriodVersion } from "@/domain/gas-ops/week";
 import { reportSections } from "@/domain/gas-ops/section-accrual";
+import { firstEntryDay, weekNav } from "@/domain/gas-ops/week-nav";
 import type { GasStore } from "@/adapters/gas-ops/store";
 import { gasExportInput } from "@/contracts/gas-api";
 import type { z } from "zod";
@@ -215,13 +216,19 @@ export async function gasExportFromStore(input: {
   if (!GAS_MONEY_ROLES.includes(user.role)) {
     throw new GasAccessError(403, "Выгрузка с суммами недоступна вашей роли.");
   }
-  if (snapshot.week.from !== weekFrom) {
+  // Прошлые недели тоже (ADR-099): понедельник не позже текущего и не раньше первой записи
+  const nav = weekNav({
+    current: snapshot.week,
+    requested: weekFrom,
+    firstDay: firstEntryDay(snapshot.entries),
+  });
+  if (nav.week.from !== weekFrom) {
     throw new ExportRequestError(404, `Недели с ${weekFrom} в хранилище нет`);
   }
   const payload = exportPayloadOf({
     kind,
     version,
-    week: snapshot.week,
+    week: nav.week,
     data: {
       entries: snapshot.entries,
       groups: snapshot.groups,
